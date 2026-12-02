@@ -37,7 +37,7 @@ use activitysmith::*;
 use serde_json::json;
 ```
 
-Building with Laravel Rust? Use [`activitysmith-laravel`](https://crates.io/crates/activitysmith-laravel), which adds notification channels and works with Laravel's test fakes.
+Building with Laravel Rust? Use the [Laravel Rust SDK](https://activitysmith.com/docs/sdks/laravel-rust), which adds notification channels and works with Laravel's test fakes.
 
 ## Push Notifications
 
@@ -833,6 +833,6 @@ match activitysmith.notifications.send(notification).await {
 
 Install the ActivitySmith Rust SDK from crates.io
 
-### [Laravel Rust Package](https://crates.io/crates/activitysmith-laravel)
+### [Laravel Rust SDK](https://activitysmith.com/docs/sdks/laravel-rust)
 
 Send Push Notifications and Live Activities from Laravel notifications

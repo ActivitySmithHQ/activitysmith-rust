@@ -1,6 +1,6 @@
-# ActivitySmith for Laravel Rust
+# ActivitySmith Laravel Rust SDK
 
-[Documentation](https://activitysmith.com/docs/sdks/rust)
+[Documentation](https://activitysmith.com/docs/sdks/laravel-rust)
 
 Send Push Notifications and Live Activities to your iPhone from [Laravel Rust](https://laravel.com/rust). Use them as channels in your Laravel notifications, next to mail and Slack, or call the whole ActivitySmith API from handlers and jobs.
 
@@ -12,31 +12,31 @@ ActivitySmith sends to the devices paired to your own ActivitySmith account, so 
 
 1. Add the crate to your application:
 
-```bash
-cargo add activitysmith-laravel
-```
+   ```bash
+   cargo add activitysmith-laravel
+   ```
 
 2. [Create an API key](https://activitysmith.com/app/keys) and add it to `.env`:
 
-```ini
-ACTIVITYSMITH_API_KEY=your-api-key
-```
+   ```ini
+   ACTIVITYSMITH_API_KEY=your-api-key
+   ```
 
 3. Register the service provider in `src/app.rs`:
 
-```rust
-use activitysmith_laravel::ActivitySmithServiceProvider;
-use laravel::Application;
-use laravel::foundation::ApplicationBuilder;
+   ```rust
+   use activitysmith_laravel::ActivitySmithServiceProvider;
+   use laravel::Application;
+   use laravel::foundation::ApplicationBuilder;
 
-pub fn configure() -> ApplicationBuilder {
-    Application::configure()
-        // Your migrations, routes, and middleware...
-        .with_providers(|providers| {
-            providers.add(ActivitySmithServiceProvider);
-        })
-}
-```
+   pub fn configure() -> ApplicationBuilder {
+       Application::configure()
+           // Your migrations, routes, and middleware...
+           .with_providers(|providers| {
+               providers.add(ActivitySmithServiceProvider);
+           })
+   }
+   ```
 
 ## Push Notifications
 
@@ -157,9 +157,11 @@ impl Receives<LiveActivityChannel> for Team {
 
 Queue workers can run jobs out of order. When updates follow each other quickly, use `send` instead of `queue`.
 
-## More of the API
+## Lock Screen Widgets
 
-The injected client is the [ActivitySmith Rust SDK](https://docs.rs/activitysmith), so it also has Lock Screen Widget metrics, the App Icon Badge, and paired devices. The types are in `activitysmith_laravel::activitysmith`:
+![Lock screen widgets](https://cdn.activitysmith.com/features/lock-screen-widgets.png)
+
+Send a value to a metric key and see it in a widget on your Lock Screen. The first value creates the metric:
 
 ```rust
 use activitysmith_laravel::ActivitySmith;
@@ -167,28 +169,55 @@ use laravel::container::Inject;
 
 pub async fn report(activitysmith: Inject<ActivitySmith>) -> laravel::Result<()> {
     activitysmith.metrics.update("mrr", 12450).await?;
+
+    Ok(())
+}
+```
+
+## App Icon Badge
+
+![ActivitySmith app icon with an App Icon Badge](https://cdn.activitysmith.com/features/badge-count.png)
+
+Show a number on your ActivitySmith app icon. Pass `0` to clear it:
+
+```rust
+use activitysmith_laravel::ActivitySmith;
+use laravel::container::Inject;
+
+pub async fn badge(activitysmith: Inject<ActivitySmith>) -> laravel::Result<()> {
     activitysmith.badge_count(8333).await?;
 
     Ok(())
 }
 ```
 
+## More of the API
+
+The injected client is the [ActivitySmith Rust SDK](https://activitysmith.com/docs/sdks/rust). Its docs show every option, such as icons, buttons, sounds, and the other Live Activity types. Import its types from `activitysmith_laravel::activitysmith`.
+
 ## Testing
 
 Use `notification::fake()` to check what your code sends:
 
-```rust,ignore
+```rust
 use activitysmith_laravel::PushNotificationChannel;
 use laravel::notification;
+use laravel::testing::prelude::*;
 
-let notifications = notification::fake();
+#[laravel::test]
+async fn a_new_subscription_notifies_the_team(_app: Application) -> laravel::Result<()> {
+    let team = Team { activitysmith_channel: None };
+    let notifications = notification::fake();
 
-// Run the code that sends the notification here...
+    notify(&team).await?;
 
-notifications.assert_sent_to_where::<SubscriptionStarted>(&team, |sent| {
-    sent.message::<PushNotificationChannel>()
-        .is_some_and(|message| message.title == "New subscription 💸")
-});
+    notifications.assert_sent_to_where::<SubscriptionStarted>(&team, |sent| {
+        sent.message::<PushNotificationChannel>()
+            .is_some_and(|message| message.title == "New subscription 💸")
+    });
+
+    Ok(())
+}
 ```
 
 Requests go through Laravel's HTTP client, so `client::fake()` intercepts them too.
@@ -199,3 +228,9 @@ Requests go through Laravel's HTTP client, so `client::fake()` intercepts them t
 | --- | --- | --- |
 | `ACTIVITYSMITH_API_KEY` | Your API key. Without it, the application starts and sending fails. | None |
 | `ACTIVITYSMITH_TIMEOUT` | How long one request may take, in seconds. | `30` |
+
+## Additional Resources
+
+### [Crates.io Package](https://crates.io/crates/activitysmith-laravel)
+
+Install the ActivitySmith Laravel Rust SDK from crates.io
