@@ -22,12 +22,11 @@ use activitysmith::*;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let activitysmith = ActivitySmith::new(std::env::var("ACTIVITYSMITH_API_KEY")?)?;
+    let api_key = std::env::var("ACTIVITYSMITH_API_KEY")?;
+    let activitysmith = ActivitySmith::new(api_key)?;
 
-    activitysmith
-        .notifications
-        .send(PushNotification::new("Hello from Rust 🦀"))
-        .await?;
+    let notification = PushNotification::new("Hello from Rust 🦀");
+    activitysmith.notifications.send(notification).await?;
 
     Ok(())
 }
@@ -53,13 +52,10 @@ Send an immediate notification for a completed task or event.
 ![Push Notification example for a new subscription event](https://cdn.activitysmith.com/features/new-subscription-push-notification.png)
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("New subscription 💸")
-            .message("Customer upgraded to Pro plan"),
-    )
-    .await?;
+let notification = PushNotification::new("New subscription 💸")
+    .message("Customer upgraded to Pro plan");
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Custom Push Notification Icons
@@ -69,14 +65,11 @@ activitysmith
 Set `icon` to a publicly accessible HTTPS image URL to show a logo or avatar alongside a smaller ActivitySmith app icon. Host the image anywhere, such as on your own website or CDN. With a custom icon, iOS may omit the subtitle from the notification.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("MRR just crossed $10,000 🎉")
-            .message("Up 18% this month from 31 new subscriptions.")
-            .icon("https://example.com/icons/stripe.png"),
-    )
-    .await?;
+let notification = PushNotification::new("MRR just crossed $10,000 🎉")
+    .message("Up 18% this month from 31 new subscriptions.")
+    .icon("https://example.com/icons/stripe.png");
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Rich Push Notifications with Media
@@ -84,14 +77,11 @@ activitysmith
 ![Rich Push Notification with image](https://cdn.activitysmith.com/features/rich-push-notification-with-image.png)
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("Homepage ready")
-            .message("Your agent finished the redesign.")
-            .media("https://cdn.example.com/output/homepage-v2.png"),
-    )
-    .await?;
+let notification = PushNotification::new("Homepage ready")
+    .message("Your agent finished the redesign.")
+    .media("https://cdn.example.com/output/homepage-v2.png");
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 Attach images, videos, or audio to your Push Notifications. Press and hold the notification to preview the media.
@@ -112,22 +102,19 @@ What will work:
 Open a web page, run an iOS Shortcut, or open an app when someone taps the notification. `redirection` supports:
 
 - **HTTP/HTTPS:** Web pages, e.g. `https://example.com`
-- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis`
+- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis` <!-- full-width -->
 - **App deep links:** Installed apps or specific content within them
   - **Spotify:** A track, e.g. `spotify:track:6rqhFgbbKwnb9MLmUQDhG6`
   - **Termius:** `termius://` to open the app
   - **Claude:** `claude://code` to open the Code tab
-  - **ChatGPT:** `chatgpt://` to open the app
+  - **ChatGPT:** `chatgpt://` to open the app <!-- Verify ChatGPT URL scheme on iOS before publishing -->
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("Homepage ready")
-            .message("Your agent finished the redesign.")
-            .redirection("https://github.com/acme/web/pull/482"),
-    )
-    .await?;
+let notification = PushNotification::new("Homepage ready")
+    .message("Your agent finished the redesign.")
+    .redirection("https://github.com/acme/web/pull/482");
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Actionable Push Notifications
@@ -137,39 +124,36 @@ activitysmith
 `open_url` actions open a web page, run an iOS Shortcut, or open an app when someone taps the button. Supported links:
 
 - **HTTP/HTTPS:** Web pages, e.g. `https://example.com`
-- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis`
+- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis` <!-- full-width -->
 - **App deep links:** Installed apps or specific content within them
   - **Spotify:** A track, e.g. `spotify:track:6rqhFgbbKwnb9MLmUQDhG6`
   - **Termius:** `termius://` to open the app
   - **Claude:** `claude://code` to open the Code tab
-  - **ChatGPT:** `chatgpt://` to open the app
+  - **ChatGPT:** `chatgpt://` to open the app <!-- Verify ChatGPT URL scheme on iOS before publishing -->
 
 Webhooks are executed by the ActivitySmith backend and must use HTTPS.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("New subscription 💸")
-            .message("Customer upgraded to Pro plan")
-            .action(PushNotificationAction::open_url(
-                "Open CRM",
-                "https://crm.example.com/customers/cus_9f3a1d",
-            ))
-            .action(PushNotificationAction::open_url(
-                "Chat with Jarvis",
-                "shortcuts://run-shortcut?name=Jarvis",
-            ))
-            .action(
-                PushNotificationAction::webhook(
-                    "Start Onboarding Workflow",
-                    "https://hooks.example.com/activitysmith/onboarding/start",
-                )
-                .method(WebhookMethod::Post)
-                .body(json!({ "customer_id": "cus_9f3a1d", "plan": "pro" })),
-            ),
-    )
-    .await?;
+let notification = PushNotification::new("New subscription 💸")
+    .message("Customer upgraded to Pro plan")
+    .action(PushNotificationAction::open_url(
+        "Open CRM",
+        "https://crm.example.com/customers/cus_9f3a1d",
+    ))
+    .action(PushNotificationAction::open_url(
+        "Chat with Jarvis",
+        "shortcuts://run-shortcut?name=Jarvis",
+    ))
+    .action(
+        PushNotificationAction::webhook(
+            "Start Onboarding Workflow",
+            "https://hooks.example.com/activitysmith/onboarding/start",
+        )
+        .method(WebhookMethod::Post)
+        .body(json!({ "customer_id": "cus_9f3a1d", "plan": "pro" })),
+    );
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Interruption Levels
@@ -189,27 +173,21 @@ See Apple's [interruption levels](https://developer.apple.com/documentation/user
 #### Passive
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("Daily summary")
-            .message("All scheduled jobs completed successfully.")
-            .interruption_level(InterruptionLevel::Passive),
-    )
-    .await?;
+let notification = PushNotification::new("Daily summary")
+    .message("All scheduled jobs completed successfully.")
+    .interruption_level(InterruptionLevel::Passive);
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 #### Active (default)
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("Deployment complete")
-            .message("Your latest changes are live.")
-            .interruption_level(InterruptionLevel::Active),
-    )
-    .await?;
+let notification = PushNotification::new("Deployment complete")
+    .message("Your latest changes are live.")
+    .interruption_level(InterruptionLevel::Active);
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 Removing the interruption level from this example produces the same delivery behavior.
@@ -217,14 +195,11 @@ Removing the interruption level from this example produces the same delivery beh
 #### Time Sensitive
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("🚨 checkout-api is down")
-            .message("500 errors on 62% of requests. Customers can't complete payments.")
-            .interruption_level(InterruptionLevel::TimeSensitive),
-    )
-    .await?;
+let notification = PushNotification::new("🚨 checkout-api is down")
+    .message("500 errors on 62% of requests.")
+    .interruption_level(InterruptionLevel::TimeSensitive);
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Push Notification Sounds
@@ -240,14 +215,11 @@ Use `sound` to choose the sound a Push Notification plays. Omit it to play the P
 Passive Push Notifications play no sound.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("💸 New sale")
-            .message("Pro plan, $29/month")
-            .sound("coin"),
-    )
-    .await?;
+let notification = PushNotification::new("💸 New sale")
+    .message("Pro plan, $29/month")
+    .sound("coin");
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 ### Replace a Push Notification
@@ -257,23 +229,16 @@ Every send returns a `notification_id`. Pass it to `replace` to update a Push No
 Omit `metadata` or `tags` to keep their stored values.
 
 ```rust
-let sent = activitysmith
-    .notifications
-    .send(
-        PushNotification::new("🚨 checkout-api is down")
-            .message("500 errors on 62% of requests."),
-    )
-    .await?;
+let alert = PushNotification::new("🚨 checkout-api is down")
+    .message("500 errors on 62% of requests.");
+let sent = activitysmith.notifications.send(alert).await?;
 
+let recovered = PushNotificationReplacement::new(
+    "✅ checkout-api recovered",
+)
+.message("Error rate is back to normal. Incident resolved.");
 if let Some(id) = &sent.notification_id {
-    activitysmith
-        .notifications
-        .replace(
-            id,
-            PushNotificationReplacement::new("✅ checkout-api recovered")
-                .message("Error rate is back to normal. Incident resolved."),
-        )
-        .await?;
+    activitysmith.notifications.replace(id, recovered).await?;
 }
 ```
 
@@ -286,13 +251,9 @@ Dismissing clears it from the Lock Screen and Notification Center on every devic
 Devices clear the notification in the background, so it can take a moment.
 
 ```rust
-let sent = activitysmith
-    .notifications
-    .send(
-        PushNotification::new("🙋 Agent needs your input")
-            .message("Approve the database migration?"),
-    )
-    .await?;
+let question = PushNotification::new("🙋 Agent needs your input")
+    .message("Approve the database migration?");
+let sent = activitysmith.notifications.send(question).await?;
 
 if let Some(id) = &sent.notification_id {
     activitysmith.notifications.dismiss(id).await?;
@@ -343,16 +304,12 @@ Use a stable stream key to identify the metric, job, deployment, or system you w
 ![Value Live Activity stream example](https://cdn.activitysmith.com/features/value-live-activity.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "revenue-today",
-        ContentState::value("Revenue", "$1,240")
-            .color(Color::Green)
-            .icon(Icon::new("dollarsign.circle").color(Color::Green))
-            .badge(Badge::new("↑ 18%").color(Color::Purple)),
-    )
-    .await?;
+let state = ContentState::value("Revenue", "$1,240")
+    .color(Color::Green)
+    .icon(Icon::new("dollarsign.circle").color(Color::Green))
+    .badge(Badge::new("↑ 18%").color(Color::Purple));
+
+activitysmith.live_activities.stream("revenue-today", state).await?;
 ```
 
 Send a string or number in `value`. Strings keep their formatting, including currency symbols, units, and decimal places.
@@ -362,24 +319,20 @@ Send a string or number in `value`. Strings keep their formatting, including cur
 ![Stats Live Activity stream example](https://cdn.activitysmith.com/features/stats-live-activity.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "sales-hourly",
-        ContentState::stats(
-            "Sales",
-            [
-                ActivityMetric::new("Revenue", "$2430").color(Color::Blue),
-                ActivityMetric::new("Orders", "37").color(Color::Green),
-                ActivityMetric::new("Conversion", "4.8%").color(Color::Magenta),
-                ActivityMetric::new("Avg Order", "$65.68").color(Color::Yellow),
-                ActivityMetric::new("Refunds", "$84").color(Color::Red),
-                ActivityMetric::new("New Buyers", "18").color(Color::Cyan),
-            ],
-        )
-        .subtitle("last hour"),
-    )
-    .await?;
+let state = ContentState::stats(
+    "Sales",
+    [
+        ActivityMetric::new("Revenue", "$2430").color(Color::Blue),
+        ActivityMetric::new("Orders", "37").color(Color::Green),
+        ActivityMetric::new("Conversion", "4.8%").color(Color::Magenta),
+        ActivityMetric::new("Avg Order", "$65.68").color(Color::Yellow),
+        ActivityMetric::new("Refunds", "$84").color(Color::Red),
+        ActivityMetric::new("New Buyers", "18").color(Color::Cyan),
+    ],
+)
+.subtitle("last hour");
+
+activitysmith.live_activities.stream("sales-hourly", state).await?;
 ```
 
 #### Alert
@@ -387,15 +340,14 @@ activitysmith
 ![Alert Live Activity stream example](https://cdn.activitysmith.com/features/alert-live-activity.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "customer-ops",
-        ContentState::alert("Reactivation", "Lumen came back after 2 weeks")
-            .icon(Icon::new("cloud.sun").color(Color::Yellow))
-            .badge(Badge::new("Customer").color(Color::Magenta)),
-    )
-    .await?;
+let state = ContentState::alert(
+    "Reactivation",
+    "Lumen came back after 2 weeks",
+)
+.icon(Icon::new("cloud.sun").color(Color::Yellow))
+.badge(Badge::new("Customer").color(Color::Magenta));
+
+activitysmith.live_activities.stream("customer-ops", state).await?;
 ```
 
 #### Metrics
@@ -403,20 +355,16 @@ activitysmith
 ![Metrics Live Activity stream example](https://cdn.activitysmith.com/features/metrics-live-activity-start.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "prod-web-1",
-        ContentState::metrics(
-            "Server Health",
-            [
-                ActivityMetric::new("CPU", 9).unit("%"),
-                ActivityMetric::new("MEM", 45).unit("%"),
-            ],
-        )
-        .subtitle("prod-web-1"),
-    )
-    .await?;
+let state = ContentState::metrics(
+    "Server Health",
+    [
+        ActivityMetric::new("CPU", 9).unit("%"),
+        ActivityMetric::new("MEM", 45).unit("%"),
+    ],
+)
+.subtitle("prod-web-1");
+
+activitysmith.live_activities.stream("prod-web-1", state).await?;
 ```
 
 #### Segmented Progress
@@ -425,13 +373,10 @@ activitysmith
 
 ```rust
 // Step 2 of 3
-activitysmith
-    .live_activities
-    .stream(
-        "nightly-backup",
-        ContentState::segmented_progress("Nightly Backup", 2, 3).subtitle("upload archive"),
-    )
-    .await?;
+let state = ContentState::segmented_progress("Nightly Backup", 2, 3)
+    .subtitle("upload archive");
+
+activitysmith.live_activities.stream("nightly-backup", state).await?;
 ```
 
 #### Progress
@@ -439,13 +384,10 @@ activitysmith
 ![Progress Live Activity stream example](https://cdn.activitysmith.com/features/progress-live-activity.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "search-reindex",
-        ContentState::progress("Search Reindex", 42).subtitle("catalog-v2"),
-    )
-    .await?;
+let state = ContentState::progress("Search Reindex", 42)
+    .subtitle("catalog-v2");
+
+activitysmith.live_activities.stream("search-reindex", state).await?;
 ```
 
 #### Timer
@@ -453,16 +395,12 @@ activitysmith
 ![Timer Live Activity stream example](https://cdn.activitysmith.com/features/timer-live-activity.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "benchmark-run",
-        ContentState::timer("Benchmark Run")
-            .subtitle("sampling")
-            .duration_seconds(300)
-            .color(Color::Cyan),
-    )
-    .await?;
+let state = ContentState::timer("Benchmark Run")
+    .subtitle("sampling")
+    .duration_seconds(300)
+    .color(Color::Cyan);
+
+activitysmith.live_activities.stream("benchmark-run", state).await?;
 ```
 
 For a countdown, set `duration_seconds`. You can update the title, `subtitle`, `color`, or any other visible field as the work changes. Leave `duration_seconds` out unless you want to change the timer.
@@ -476,16 +414,12 @@ use std::time::{Duration, SystemTime};
 
 let started_at = SystemTime::now() - Duration::from_secs(10 * 60);
 
-activitysmith
-    .live_activities
-    .stream(
-        "nightly-backup",
-        ContentState::timer("Nightly Backup")
-            .subtitle("uploading archive")
-            .timer_start_at(started_at)
-            .timer_end_at(started_at + Duration::from_secs(60 * 60)),
-    )
-    .await?;
+let state = ContentState::timer("Nightly Backup")
+    .subtitle("uploading archive")
+    .timer_start_at(started_at)
+    .timer_end_at(started_at + Duration::from_secs(60 * 60));
+
+activitysmith.live_activities.stream("nightly-backup", state).await?;
 ```
 
 ### End Live Activity
@@ -493,20 +427,19 @@ activitysmith
 Call `end_stream` with the same stream key to end the Live Activity in its latest state. Call `end_stream_with` to show final values before it is removed. Set `auto_dismiss_seconds` or `auto_dismiss_minutes` to choose how long it stays visible. Seconds take precedence when you set both. Pass `0` to remove it immediately.
 
 ```rust
+let state = ContentState::metrics(
+    "Server Health",
+    [
+        ActivityMetric::new("CPU", 7).unit("%"),
+        ActivityMetric::new("MEM", 38).unit("%"),
+    ],
+)
+.subtitle("prod-web-1")
+.auto_dismiss_seconds(30);
+
 activitysmith
     .live_activities
-    .end_stream_with(
-        "prod-web-1",
-        ContentState::metrics(
-            "Server Health",
-            [
-                ActivityMetric::new("CPU", 7).unit("%"),
-                ActivityMetric::new("MEM", 38).unit("%"),
-            ],
-        )
-        .subtitle("prod-web-1")
-        .auto_dismiss_seconds(30),
-    )
+    .end_stream_with("prod-web-1", state)
     .await?;
 ```
 
@@ -521,21 +454,17 @@ Supported Live Activity types: `value`, `stats`, `alert`, `metrics`, `segmented_
 ![Metrics Live Activity with an SF Symbol icon on the iPhone Lock Screen](https://cdn.activitysmith.com/features/metrics-live-activity-with-icon.png)
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "prod-web-1",
-        ContentState::metrics(
-            "Server Health",
-            [
-                ActivityMetric::new("CPU", 18).unit("%"),
-                ActivityMetric::new("MEM", 42).unit("%"),
-            ],
-        )
-        .subtitle("prod-web-1")
-        .icon(Icon::new("server.rack").color(Color::Blue)),
-    )
-    .await?;
+let state = ContentState::metrics(
+    "Server Health",
+    [
+        ActivityMetric::new("CPU", 18).unit("%"),
+        ActivityMetric::new("MEM", 42).unit("%"),
+    ],
+)
+.subtitle("prod-web-1")
+.icon(Icon::new("server.rack").color(Color::Blue));
+
+activitysmith.live_activities.stream("prod-web-1", state).await?;
 ```
 
 The `Icon` symbol is an Apple SF Symbol name. Browse the catalog with one of these tools:
@@ -551,14 +480,13 @@ Badges are supported by `value`, `alert`, `segmented_progress`, and `progress` L
 ![Progress Live Activity with a badge on the iPhone Lock Screen](https://cdn.activitysmith.com/features/progress-live-activity-with-badge.png)
 
 ```rust
+let state = ContentState::progress("Nightly Database Backup", 62)
+    .subtitle("verify restore")
+    .badge(Badge::new("S3").color(Color::Cyan));
+
 activitysmith
     .live_activities
-    .stream(
-        "nightly-database-backup",
-        ContentState::progress("Nightly Database Backup", 62)
-            .subtitle("verify restore")
-            .badge(Badge::new("S3").color(Color::Cyan)),
-    )
+    .stream("nightly-database-backup", state)
     .await?;
 ```
 
@@ -582,59 +510,51 @@ Live Activities can include an action button.
 Open a web page, run an iOS Shortcut, or open an app when someone taps the button. Supported links:
 
 - **HTTP/HTTPS:** Web pages, e.g. `https://example.com`
-- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis`
+- **Shortcuts:** Run Jarvis with `shortcuts://run-shortcut?name=Jarvis` <!-- full-width -->
 - **App deep links:** Installed apps or specific content within them
   - **Spotify:** A track, e.g. `spotify:track:6rqhFgbbKwnb9MLmUQDhG6`
   - **Termius:** `termius://` to open the app
   - **Claude:** `claude://code` to open the Code tab
-  - **ChatGPT:** `chatgpt://` to open the app
+  - **ChatGPT:** `chatgpt://` to open the app <!-- Verify ChatGPT URL scheme on iOS before publishing -->
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "prod-web-1",
-        LiveActivityStream::new(
-            ContentState::metrics(
-                "Server Health",
-                [
-                    ActivityMetric::new("CPU", 76).unit("%"),
-                    ActivityMetric::new("MEM", 52).unit("%"),
-                ],
-            )
-            .subtitle("prod-web-1"),
-        )
-        .action(LiveActivityAction::open_url(
-            "Dashboard",
-            "https://status.example.com/servers/prod-web-1",
-        )),
+let stream = LiveActivityStream::new(
+    ContentState::metrics(
+        "Server Health",
+        [
+            ActivityMetric::new("CPU", 76).unit("%"),
+            ActivityMetric::new("MEM", 52).unit("%"),
+        ],
     )
-    .await?;
+    .subtitle("prod-web-1"),
+)
+.action(LiveActivityAction::open_url(
+    "Dashboard",
+    "https://status.example.com/servers/prod-web-1",
+));
+
+activitysmith.live_activities.stream("prod-web-1", stream).await?;
 ```
 
 #### Apple Shortcut action
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "prod-web-1",
-        LiveActivityStream::new(
-            ContentState::metrics(
-                "Server Health",
-                [
-                    ActivityMetric::new("CPU", 76).unit("%"),
-                    ActivityMetric::new("MEM", 52).unit("%"),
-                ],
-            )
-            .subtitle("prod-web-1"),
-        )
-        .action(LiveActivityAction::open_url(
-            "Chat with Jarvis",
-            "shortcuts://run-shortcut?name=Jarvis",
-        )),
+let stream = LiveActivityStream::new(
+    ContentState::metrics(
+        "Server Health",
+        [
+            ActivityMetric::new("CPU", 76).unit("%"),
+            ActivityMetric::new("MEM", 52).unit("%"),
+        ],
     )
-    .await?;
+    .subtitle("prod-web-1"),
+)
+.action(LiveActivityAction::open_url(
+    "Chat with Jarvis",
+    "shortcuts://run-shortcut?name=Jarvis",
+));
+
+activitysmith.live_activities.stream("prod-web-1", stream).await?;
 ```
 
 #### End after the tap
@@ -642,45 +562,41 @@ activitysmith
 Call `dismiss_after_action` on an `open_url` button to end the Live Activity when someone taps it. The button opens its link, then the Live Activity ends.
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "agent-review",
-        LiveActivityStream::new(
-            ContentState::alert("Review Ready", "Claude finished the checkout refactor.")
-                .color(Color::Green),
-        )
-        .action(
-            LiveActivityAction::open_url("Open Claude", "claude://code").dismiss_after_action(),
-        ),
+let stream = LiveActivityStream::new(
+    ContentState::alert(
+        "Review Ready",
+        "Claude finished the checkout refactor.",
     )
-    .await?;
+    .color(Color::Green),
+)
+.action(
+    LiveActivityAction::open_url("Open Claude", "claude://code")
+        .dismiss_after_action(),
+);
+
+activitysmith.live_activities.stream("agent-review", stream).await?;
 ```
 
 #### Webhook action
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "search-reindex",
-        LiveActivityStream::new(
-            ContentState::segmented_progress("Reindexing product search", 7, 12)
-                .subtitle("Shard 7 of 12"),
-        )
-        .action(
-            LiveActivityAction::webhook(
-                "Pause Reindex",
-                "https://ops.example.com/hooks/search/reindex/pause",
-            )
-            .method(WebhookMethod::Post)
-            .body(json!({
-                "job_id": "reindex-2026-03-19",
-                "requested_by": "activitysmith-rust",
-            })),
-        ),
+let stream = LiveActivityStream::new(
+    ContentState::segmented_progress("Reindexing product search", 7, 12)
+        .subtitle("Shard 7 of 12"),
+)
+.action(
+    LiveActivityAction::webhook(
+        "Pause Reindex",
+        "https://ops.example.com/hooks/search/reindex/pause",
     )
-    .await?;
+    .method(WebhookMethod::Post)
+    .body(json!({
+        "job_id": "reindex-2026-03-19",
+        "requested_by": "activitysmith-rust",
+    })),
+);
+
+activitysmith.live_activities.stream("search-reindex", stream).await?;
 ```
 
 #### Secondary action
@@ -692,38 +608,37 @@ Use `secondary_action` when you want a second button beside the primary `action`
 The secondary action button is supported for `value`, `alert`, `segmented_progress`, and `progress` Live Activities. Both buttons use the same `open_url`, `webhook`, and Apple Shortcut payload shapes.
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "agent-approval",
-        LiveActivityStream::new(
-            ContentState::alert(
-                "Approval Needed",
-                "Should I send the follow-up email to Brightlane?",
-            )
-            .color(Color::Green)
-            .icon(Icon::new("sparkles").color(Color::Green))
-            .badge(Badge::new("Agent").color(Color::Green)),
-        )
-        .action(
-            LiveActivityAction::webhook(
-                "Send",
-                "https://agent.example.com/live-activity/approve",
-            )
-            .body(json!({
-                "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
-                "decision": "send",
-            })),
-        )
-        .secondary_action(
-            LiveActivityAction::webhook("Deny", "https://agent.example.com/live-activity/deny")
-                .body(json!({
-                    "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
-                    "decision": "deny",
-                })),
-        ),
+let stream = LiveActivityStream::new(
+    ContentState::alert(
+        "Approval Needed",
+        "Should I send the follow-up email to Brightlane?",
     )
-    .await?;
+    .color(Color::Green)
+    .icon(Icon::new("sparkles").color(Color::Green))
+    .badge(Badge::new("Agent").color(Color::Green)),
+)
+.action(
+    LiveActivityAction::webhook(
+        "Send",
+        "https://agent.example.com/live-activity/approve",
+    )
+    .body(json!({
+        "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
+        "decision": "send",
+    })),
+)
+.secondary_action(
+    LiveActivityAction::webhook(
+        "Deny",
+        "https://agent.example.com/live-activity/deny",
+    )
+    .body(json!({
+        "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
+        "decision": "deny",
+    })),
+);
+
+activitysmith.live_activities.stream("agent-approval", stream).await?;
 ```
 
 ### Live Activity Sounds
@@ -731,18 +646,14 @@ activitysmith
 Starting a Live Activity plays the Live Activities sound picked in the ActivitySmith app. Updates and ends are silent. Set `sound` on a start, update, or end to choose its sound, with the same values as [Push Notification Sounds](#push-notification-sounds). A sound on an update or end plays only while the screen is on. Use it for moments that need attention, such as a failed step.
 
 ```rust
-activitysmith
-    .live_activities
-    .stream(
-        "deploy-api",
-        LiveActivityStream::new(
-            ContentState::segmented_progress("Deploying API", 3, 4)
-                .subtitle("Step 3 failed")
-                .color(Color::Red),
-        )
-        .sound("glitch"),
-    )
-    .await?;
+let stream = LiveActivityStream::new(
+    ContentState::segmented_progress("Deploying API", 3, 4)
+        .subtitle("Step 3 failed")
+        .color(Color::Red),
+)
+.sound("glitch");
+
+activitysmith.live_activities.stream("deploy-api", stream).await?;
 ```
 
 ## Lock Screen Widgets
@@ -768,17 +679,12 @@ activitysmith.metrics.update("prod.status", "healthy").await?;
 Use `create` to set the label and how widgets show the value, such as currency, percent, or a unit. Omitted fields keep their current values, so you can call it every time your app starts.
 
 ```rust
-activitysmith
-    .metrics
-    .create(
-        "mrr",
-        MetricDefinition::new()
-            .label("MRR")
-            .format(MetricFormat::Currency)
-            .currency_code("USD"),
-    )
-    .await?;
+let definition = MetricDefinition::new()
+    .label("MRR")
+    .format(MetricFormat::Currency)
+    .currency_code("USD");
 
+activitysmith.metrics.create("mrr", definition).await?;
 activitysmith.metrics.update("mrr", 12450).await?;
 ```
 
@@ -813,26 +719,24 @@ activitysmith.badge_count(0).await?;
 Metadata adds extra information to Push Notification and Live Activity details in ActivitySmith. It does not appear in the notification or Live Activity on your device.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("New subscription 💸")
-            .message("Customer upgraded to Pro plan")
-            .metadata("customer_id", "382")
-            .metadata("plan", "Pro")
-            .metadata("amount", 29)
-            .metadata("trial", false),
-    )
-    .await?;
+let notification = PushNotification::new("New subscription 💸")
+    .message("Customer upgraded to Pro plan")
+    .metadata("customer_id", "382")
+    .metadata("plan", "Pro")
+    .metadata("amount", 29)
+    .metadata("trial", false);
+
+activitysmith.notifications.send(notification).await?;
+
+let stream = LiveActivityStream::new(
+    ContentState::progress("Customer Import", 60),
+)
+.metadata("job_id", "import-382")
+.metadata("records", 1200);
 
 activitysmith
     .live_activities
-    .stream(
-        "customer-import",
-        LiveActivityStream::new(ContentState::progress("Customer Import", 60))
-            .metadata("job_id", "import-382")
-            .metadata("records", 1200),
-    )
+    .stream("customer-import", stream)
     .await?;
 ```
 
@@ -843,29 +747,21 @@ Values can be strings, numbers, or booleans. Metadata supports up to 50 entries 
 Use Tags to organize and filter Push Notification and Live Activity history. Tags are created automatically when you first use them.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("New subscription 💸")
-            .message("Customer upgraded to Pro plan")
-            .tags(["user:382", "billing"]),
-    )
-    .await?;
+let notification = PushNotification::new("New subscription 💸")
+    .message("Customer upgraded to Pro plan")
+    .tags(["user:382", "billing"]);
+
+activitysmith.notifications.send(notification).await?;
 ```
 
 On Live Activity updates and ends, leave out `tags` to keep existing Tags, call `tags` to replace them, or call `clear_tags` to remove them. `clear_metadata` does the same for Metadata.
 
 ```rust
-activitysmith
-    .live_activities
-    .update(
-        LiveActivityUpdate::new(
-            "YOUR_ACTIVITY_ID",
-            ContentState::progress("Customer Import", 60),
-        )
-        .clear_tags(),
-    )
-    .await?;
+let state = ContentState::progress("Customer Import", 60);
+let update = LiveActivityUpdate::new("YOUR_ACTIVITY_ID", state)
+    .clear_tags();
+
+activitysmith.live_activities.update(update).await?;
 ```
 
 ## Channels
@@ -873,27 +769,18 @@ activitysmith
 Use `channels` to target specific team members or devices when sending Push Notifications, Live Activities, or App Icon Badge updates. Omit it for account-wide delivery.
 
 ```rust
-activitysmith
-    .notifications
-    .send(
-        PushNotification::new("New subscription 💸")
-            .message("Customer upgraded to Pro plan")
-            .channels(["sales", "customer-success"]),
-    )
-    .await?;
+let notification = PushNotification::new("New subscription 💸")
+    .message("Customer upgraded to Pro plan")
+    .channels(["sales", "customer-success"]);
 
-activitysmith
-    .live_activities
-    .stream(
-        "nightly-backup",
-        LiveActivityStream::new(ContentState::segmented_progress(
-            "Nightly database backup",
-            1,
-            3,
-        ))
-        .channels(["ios-builds"]),
-    )
-    .await?;
+activitysmith.notifications.send(notification).await?;
+
+let stream = LiveActivityStream::new(
+    ContentState::segmented_progress("Nightly database backup", 1, 3),
+)
+.channels(["ios-builds"]);
+
+activitysmith.live_activities.stream("nightly-backup", stream).await?;
 
 activitysmith
     .badge_count_for_channels(3, ["sales", "customer-success"])
@@ -905,7 +792,8 @@ activitysmith
 List the iPhones and iPads paired to your account, for example to check that a device is paired before you send. Active devices come first:
 
 ```rust
-let list = activitysmith.devices.list(DeviceListOptions::new()).await?;
+let options = DeviceListOptions::new();
+let list = activitysmith.devices.list(options).await?;
 
 for device in list.devices {
     println!(
@@ -920,10 +808,8 @@ An empty list means no device is paired. Install ActivitySmith on your iPhone, s
 Call `include_inactive` to also list devices that can no longer receive deliveries:
 
 ```rust
-let list = activitysmith
-    .devices
-    .list(DeviceListOptions::new().include_inactive())
-    .await?;
+let options = DeviceListOptions::new().include_inactive();
+let list = activitysmith.devices.list(options).await?;
 ```
 
 ## Error Handling
@@ -931,17 +817,16 @@ let list = activitysmith
 Every call returns a `Result`. Match on `Error::Api` to read the API's answer:
 
 ```rust
-let result = activitysmith
-    .notifications
-    .send(PushNotification::new("Deployment complete"))
-    .await;
+let notification = PushNotification::new("Deployment complete");
 
-match result {
+match activitysmith.notifications.send(notification).await {
     Ok(sent) => println!("Sent {:?}", sent.notification_id),
     Err(Error::Api(error)) if error.is_rate_limited() => {
         println!("Try again later: {}", error.message);
     }
-    Err(Error::Api(error)) => println!("{} {}", error.status, error.message),
+    Err(Error::Api(error)) => {
+        println!("{} {}", error.status, error.message);
+    }
     Err(error) => return Err(error.into()),
 }
 ```
@@ -953,7 +838,14 @@ Requests time out after 30 seconds. Set another limit with the builder:
 ```rust
 use std::time::Duration;
 
-let activitysmith = ActivitySmith::builder(std::env::var("ACTIVITYSMITH_API_KEY")?)
+let api_key = std::env::var("ACTIVITYSMITH_API_KEY")?;
+let activitysmith = ActivitySmith::builder(api_key)
     .timeout(Duration::from_secs(10))
     .build()?;
 ```
+
+## Additional Resources
+
+### [Laravel Rust Package](https://crates.io/crates/activitysmith-laravel)
+
+Send Push Notifications and Live Activities from Laravel notifications
