@@ -1,4 +1,4 @@
-//! Compares the SDK with the API contract in `spec/openapi.json`.
+//! Compares the SDK with the API contract in `tests/spec/openapi.json`.
 //!
 //! When the contract gains an operation or a field, these tests fail until the SDK has it.
 
@@ -30,7 +30,7 @@ const COVERED: [&str; 12] = [
 ];
 
 fn spec() -> Json {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/openapi.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/spec/openapi.json");
 
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }

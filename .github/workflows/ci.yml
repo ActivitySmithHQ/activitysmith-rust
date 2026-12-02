@@ -27,7 +27,7 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Compile README examples
-        run: python3 scripts/check_readme.py
+        run: python3 tests/check_readme.py
 
   minimum-rust:
     runs-on: ubuntu-latest

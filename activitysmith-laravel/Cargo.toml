@@ -15,7 +15,7 @@ categories = ["api-bindings", "web-programming"]
 include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [dependencies]
-activitysmith = { version = "0.1.0", path = "../activitysmith", default-features = false }
+activitysmith = { version = "0.1.0", path = "..", default-features = false }
 # Renamed to `laravel`, which the framework's macros expect. Default features stay off so the
 # package doesn't force Inertia and MiniJinja onto an application.
 laravel = { package = "laravel-rust", version = "0.1.4", default-features = false }

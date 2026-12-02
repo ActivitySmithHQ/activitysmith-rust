@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile every Rust example in activitysmith/README.md.
+"""Compile every Rust example in README.md.
 
 The examples leave out the async function around them, so doctests can't compile them.
 """
@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-readme = (root / "activitysmith/README.md").read_text()
+readme = (root / "README.md").read_text()
 blocks = re.findall(r"^```rust\n(.*?)^```", readme, flags=re.M | re.S)
 if not blocks:
     sys.exit("no Rust examples found")
@@ -31,7 +31,7 @@ for number, block in enumerate(blocks):
         )
 parts.append("fn main() {}\n")
 
-example = root / "activitysmith/examples/readme_check.rs"
+example = root / "examples/readme_check.rs"
 example.parent.mkdir(exist_ok=True)
 example.write_text("".join(parts))
 try:

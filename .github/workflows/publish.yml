@@ -1,12 +1,12 @@
 name: Publish to crates.io
 
-# Tag a release as `activitysmith-v0.1.0` or `activitysmith-laravel-v0.1.0`. Publish the SDK first
-# when both change, because the Laravel package depends on it.
+# `v0.1.0` publishes the SDK, and `laravel-v0.1.0` publishes the Laravel package. Publish the SDK
+# first when both change, because the Laravel package depends on it.
 on:
   push:
     tags:
-      - "activitysmith-v*"
-      - "activitysmith-laravel-v*"
+      - "v*"
+      - "laravel-v*"
 
 permissions:
   contents: read
@@ -27,8 +27,11 @@ jobs:
 
       - name: Verify tag matches package version
         run: |
-          package="${GITHUB_REF_NAME%-v*}"
-          tag_version="${GITHUB_REF_NAME##*-v}"
+          case "$GITHUB_REF_NAME" in
+            laravel-v*) package=activitysmith-laravel ;;
+            *) package=activitysmith ;;
+          esac
+          tag_version="${GITHUB_REF_NAME##*v}"
           version="$(cargo metadata --format-version 1 --no-deps | jq -r --arg name "$package" '.packages[] | select(.name == $name) | .version')"
           if [ "$tag_version" != "$version" ]; then
             echo "Tag version ($tag_version) does not match $package ($version)." >&2
