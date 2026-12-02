@@ -479,6 +479,41 @@
               }
             }
           },
+          "413": {
+            "description": "Push Notification larger than the 4 KB Apple allows, even with a shortened message",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "push_notification_too_large": {
+                    "value": {
+                      "error": "Push Notification too large",
+                      "code": "push_notification_too_large",
+                      "message": "This Push Notification is larger than the 4 KB Apple allows, even with a shortened message. Shorten the title, subtitle, payload, URLs, or actions. Use metadata for details that only need to appear in the app."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "422": {
             "description": "No paired devices on the account, or no devices matched the effective channel target",
             "headers": {
@@ -810,6 +845,41 @@
                       "error": "Push notification cannot be replaced",
                       "code": "push_notification_dismissed",
                       "message": "This push notification was dismissed and cannot be replaced. Send a new push notification instead."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Push Notification larger than the 4 KB Apple allows, even with a shortened message",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "push_notification_too_large": {
+                    "value": {
+                      "error": "Push Notification too large",
+                      "code": "push_notification_too_large",
+                      "message": "This Push Notification is larger than the 4 KB Apple allows, even with a shortened message. Shorten the title, subtitle, payload, URLs, or actions. Use metadata for details that only need to appear in the app."
                     }
                   }
                 }
@@ -4239,7 +4309,7 @@
         "properties": {
           "metadata": { "$ref": "#/components/schemas/Metadata" },
           "title": { "type": "string" },
-          "message": { "type": "string" },
+          "message": { "description": "Optional message body. Apple limits a notification to 4 KB, so a longer message is shortened on the device. Notification history keeps the full text.", "type": "string" },
           "subtitle": { "type": "string" },
           "icon": {
             "type": "string",
@@ -4271,6 +4341,7 @@
             "description": "Optional interactive actions shown when users expand the notification. Cannot be combined with `media`."
           },
           "payload": {
+            "description": "Optional custom JSON delivered with the notification. It counts toward Apple's 4 KB limit. Use `metadata` for details that only need to appear in the app.",
             "type": "object",
             "additionalProperties": true
           },
@@ -4318,6 +4389,7 @@
             "type": "string"
           },
           "message": {
+            "description": "Optional message body. Apple limits a notification to 4 KB, so a longer message is shortened on the device. Notification history keeps the full text.",
             "type": "string"
           },
           "subtitle": {
@@ -4351,6 +4423,7 @@
             "description": "Optional interactive actions shown when users expand the notification. Cannot be combined with `media`."
           },
           "payload": {
+            "description": "Optional custom JSON delivered with the notification. It counts toward Apple's 4 KB limit. Use `metadata` for details that only need to appear in the app.",
             "type": "object",
             "additionalProperties": true
           },
