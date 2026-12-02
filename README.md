@@ -37,7 +37,7 @@ use activitysmith::*;
 use serde_json::json;
 ```
 
-Building with Laravel Rust? Use [`activitysmith-laravel`](https://crates.io/crates/activitysmith-laravel), which adds notification channels and test fakes.
+Building with Laravel Rust? Use [`activitysmith-laravel`](https://crates.io/crates/activitysmith-laravel), which adds notification channels and works with Laravel's test fakes.
 
 ## Push Notifications
 
@@ -156,13 +156,13 @@ activitysmith.notifications.send(notification).await?;
 
 ![Time Sensitive Push Notification](https://cdn.activitysmith.com/features/time-sensitive-push-notifications.png)
 
-Use `interruption_level` to choose how urgently iOS presents a Push Notification. Omit it for normal delivery. Explicit `active` has the same behavior as the default.
+Use `interruption_level` to choose how urgently iOS presents a Push Notification. Omit it for normal delivery. Explicit `InterruptionLevel::Active` has the same behavior as the default.
 
 | Value | Behavior |
 | --- | --- |
-| `passive` | Appears quietly in the notification list, without sound or waking the screen. |
-| `active` | Normal delivery, subject to the device's notification settings and Focus. This is the default. |
-| `time-sensitive` | Can bypass Scheduled Summary and Focus when the user allows Time Sensitive Notifications for ActivitySmith. |
+| `InterruptionLevel::Passive` | Appears quietly in the notification list, without sound or waking the screen. |
+| `InterruptionLevel::Active` | Normal delivery, subject to the device's notification settings and Focus. This is the default. |
+| `InterruptionLevel::TimeSensitive` | Can bypass Scheduled Summary and Focus when the user allows Time Sensitive Notifications for ActivitySmith. |
 
 See Apple's [interruption levels](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel) for the system behavior.
 
@@ -490,7 +490,7 @@ activitysmith
 
 Choose from these colors for the Live Activity accent, including progress bars and action buttons, or apply them to an individual icon or badge:
 
-`lime`, `green`, `cyan`, `blue`, `purple`, `magenta`, `red`, `orange`, `yellow`, `gray`
+`Color::Lime`, `Color::Green`, `Color::Cyan`, `Color::Blue`, `Color::Purple`, `Color::Magenta`, `Color::Red`, `Color::Orange`, `Color::Yellow`, `Color::Gray`
 
 ### Actions
 

@@ -18,7 +18,7 @@ pub enum Value {
     Text(String),
 }
 
-/// A value in [Metadata](https://activitysmith.com/docs): text, a number, or a boolean.
+/// A value in [Metadata](https://activitysmith.com/docs/metadata): text, a number, or a boolean.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum MetadataValue {

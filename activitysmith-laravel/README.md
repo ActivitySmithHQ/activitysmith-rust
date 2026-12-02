@@ -4,6 +4,8 @@
 
 Send Push Notifications and Live Activities to your iPhone from [Laravel Rust](https://laravel.com/rust). Use them as channels in your Laravel notifications, next to mail and Slack, or call the whole ActivitySmith API from handlers and jobs.
 
+ActivitySmith sends to the devices paired to your own ActivitySmith account, so use it to tell you and your team what happens in your application. It doesn't reach your application's users.
+
 ![Push Notification example for a new subscription event](https://cdn.activitysmith.com/features/new-subscription-push-notification.png)
 
 ## Installation
@@ -27,10 +29,12 @@ use activitysmith_laravel::ActivitySmithServiceProvider;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
-pub fn app() -> ApplicationBuilder {
-    Application::configure().with_providers(|providers| {
-        providers.add(ActivitySmithServiceProvider);
-    })
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        // Your migrations, routes, and middleware...
+        .with_providers(|providers| {
+            providers.add(ActivitySmithServiceProvider);
+        })
 }
 ```
 
@@ -84,7 +88,7 @@ pub async fn notify(team: &Team) -> laravel::Result<()> {
 }
 ```
 
-The queue tries again after a rate limit or an outage. It doesn't when ActivitySmith refuses the request, for example because no device is paired.
+The queue tries again after a rate limit or an outage. It doesn't when ActivitySmith refuses the request, for example because no device is paired. After a timeout, a second try can send the same Push Notification twice.
 
 ## Live Activities
 
@@ -127,17 +131,17 @@ use activitysmith_laravel::{
 };
 use laravel::notification::Receives;
 
-pub struct OrderShipped {
-    pub order_id: u64,
+pub struct BackupStepFinished {
+    pub step: u32,
 }
 
 #[laravel::notification]
-impl OrderShipped {
+impl BackupStepFinished {
     #[via(LiveActivityChannel)]
     fn live_activity(&self, _team: &Team) -> LiveActivityMessage {
         LiveActivityMessage::stream(
-            format!("order-{}", self.order_id),
-            ContentState::segmented_progress("Order", 2, 3).subtitle("Shipped"),
+            "nightly-backup",
+            ContentState::segmented_progress("Nightly Backup", self.step, 3),
         )
     }
 }
@@ -153,7 +157,7 @@ impl Receives<LiveActivityChannel> for Team {
 
 Queue workers can run jobs out of order. When updates follow each other quickly, use `send` instead of `queue`.
 
-## Everything else
+## More of the API
 
 The injected client is the [ActivitySmith Rust SDK](https://docs.rs/activitysmith), so it also has Lock Screen Widget metrics, the App Icon Badge, and paired devices. The types are in `activitysmith_laravel::activitysmith`:
 
