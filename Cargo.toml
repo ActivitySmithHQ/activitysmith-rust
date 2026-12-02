@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["activitysmith", "activitysmith-laravel"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+authors = ["ActivitySmith <adam@activitysmith.com>"]
+repository = "https://github.com/ActivitySmithHQ/activitysmith-rust"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+incompatible_msrv = "warn"

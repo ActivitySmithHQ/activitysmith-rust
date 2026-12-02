@@ -1,0 +1,28 @@
+[package]
+name = "activitysmith-laravel"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage = "https://activitysmith.com"
+documentation = "https://docs.rs/activitysmith-laravel"
+readme = "README.md"
+description = "ActivitySmith for Laravel Rust: send Push Notifications and Live Activities to your iPhone from Laravel notifications, jobs, and handlers."
+keywords = ["laravel", "push-notifications", "live-activities", "notifications", "activitysmith"]
+categories = ["api-bindings", "web-programming"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+
+[dependencies]
+activitysmith = { version = "0.1.0", path = "../activitysmith", default-features = false }
+# Renamed to `laravel`, which the framework's macros expect. Default features stay off so the
+# package doesn't force Inertia and MiniJinja onto an application.
+laravel = { package = "laravel-rust", version = "0.1.4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

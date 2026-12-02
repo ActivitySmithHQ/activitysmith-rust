@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal -c clippy -c rustfmt
+          rustup default 1.100.1
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+      - name: Compile README examples
+        run: python3 scripts/check_readme.py
+
+  minimum-rust:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the SDK with the oldest supported Rust
+        run: |
+          rustup toolchain install 1.88 --profile minimal
+          cargo +1.88 check -p activitysmith --locked

@@ -1,0 +1,41 @@
+[package]
+name = "activitysmith"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.88"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage = "https://activitysmith.com"
+documentation = "https://docs.rs/activitysmith"
+readme = "README.md"
+description = "Official ActivitySmith Rust SDK: send Push Notifications, Live Activities, and Lock Screen Widget values to your iPhone."
+keywords = ["push-notifications", "live-activities", "ios", "notifications", "activitysmith"]
+categories = ["api-bindings"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+
+[lib]
+# The README examples leave out the async function around them. `scripts/check_readme.py` compiles them.
+doctest = false
+
+[features]
+default = ["reqwest"]
+## Sends requests with `reqwest`. Turn it off to bring your own `Transport`.
+reqwest = ["dep:reqwest"]
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+jsonschema = { version = "0.64", default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true
