@@ -39,14 +39,25 @@ jobs:
           fi
           echo "PACKAGE=$package" >> "$GITHUB_ENV"
 
+          # A version can only be published once, so a tag for one that exists has nothing to do.
+          status="$(curl -s -o /dev/null -w '%{http_code}' -A "activitysmith-rust release workflow" "https://crates.io/api/v1/crates/$package/$version")"
+          case "$status" in
+            200) echo "$package $version is already on crates.io." && echo "PUBLISHED=true" >> "$GITHUB_ENV" ;;
+            404) echo "PUBLISHED=false" >> "$GITHUB_ENV" ;;
+            *) echo "crates.io answered $status." >&2 && exit 1 ;;
+          esac
+
       - name: Run tests
+        if: env.PUBLISHED == 'false'
         run: cargo test -p "$PACKAGE" --locked
 
       - name: Sign in to crates.io
+        if: env.PUBLISHED == 'false'
         id: auth
         uses: rust-lang/crates-io-auth-action@v1
 
       - name: Publish
+        if: env.PUBLISHED == 'false'
         run: cargo publish -p "$PACKAGE" --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
