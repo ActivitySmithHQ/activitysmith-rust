@@ -10,8 +10,15 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value as Json, json};
 
-/// Documented operations that get no SDK method, as in the other ActivitySmith SDKs.
-const SKIPPED: [&str; 1] = ["getAccount"];
+/// Documented operations that get no SDK method, as in the other ActivitySmith SDKs. Keep this in
+/// sync with `SKIPPED_OPERATIONS` in sdk-tooling. A listed operation may be missing from the spec.
+const SKIPPED: [&str; 5] = [
+    "cancelApproval",
+    "getAccount",
+    "getApproval",
+    "requestApproval",
+    "uploadApprovalScreenshot",
+];
 
 /// Every operation that the SDK has a method for. `tests/client.rs` calls each of them.
 const COVERED: [&str; 12] = [
@@ -129,10 +136,10 @@ fn every_operation_is_covered() {
         .values()
         .flat_map(|path| path.as_object().unwrap().values())
         .filter_map(|operation| operation["operationId"].as_str())
+        .filter(|operation| !SKIPPED.contains(operation))
         .collect();
-    let known: BTreeSet<_> = COVERED.into_iter().chain(SKIPPED).collect();
 
-    assert_eq!(operations, known);
+    assert_eq!(operations, BTreeSet::from(COVERED));
 }
 
 #[test]
