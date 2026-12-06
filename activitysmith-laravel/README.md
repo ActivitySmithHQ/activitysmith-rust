@@ -127,7 +127,7 @@ A notification can also update a Live Activity, through `LiveActivityChannel`:
 
 ```rust
 use activitysmith_laravel::{
-    ContentState, LiveActivityChannel, LiveActivityMessage, Recipients,
+    ContentState, LiveActivityChannel, LiveActivityMessage, LiveActivityStream, Recipients,
 };
 use laravel::notification::Receives;
 
@@ -141,7 +141,8 @@ impl BackupStepFinished {
     fn live_activity(&self, _team: &Team) -> LiveActivityMessage {
         LiveActivityMessage::stream(
             "nightly-backup",
-            ContentState::segmented_progress("Nightly Backup", self.step, 3),
+            LiveActivityStream::new(ContentState::segmented_progress("Nightly Backup", self.step, 3))
+                .relevance_score(90),
         )
     }
 }
@@ -156,6 +157,8 @@ impl Receives<LiveActivityChannel> for Team {
 ```
 
 Queue workers can run jobs out of order. When updates follow each other quickly, use `send` instead of `queue`.
+
+When several Live Activities run at once, `relevance_score` chooses which one shows first in the Dynamic Island and on the Lock Screen. Send a number from 0 to 100. Higher numbers show first. The score changes only the order.
 
 ## Lock Screen Widgets
 
