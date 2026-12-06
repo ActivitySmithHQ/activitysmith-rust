@@ -666,6 +666,20 @@ macro_rules! alert_setter {
     };
 }
 
+/// Adds the builder method for the order among Live Activities.
+macro_rules! relevance_setter {
+    () => {
+        /// Set the order when several Live Activities run at once, from 0 to 100. iOS shows the
+        /// Live Activity with the highest score in the Dynamic Island and first on the Lock
+        /// Screen. It changes only the order, never delivery.
+        #[must_use]
+        pub fn relevance_score(mut self, score: impl Into<f64>) -> Self {
+            self.relevance_score = Some(score.into());
+            self
+        }
+    };
+}
+
 /// The latest state of a Live Activity stream.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -687,6 +701,9 @@ pub struct LiveActivityStream {
     /// The sound to play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<String>,
+    /// The order among Live Activities, from 0 to 100, or `None` to keep the current score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance_score: Option<f64>,
     /// The new Tags, or `None` to keep the stored ones.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
@@ -706,12 +723,14 @@ impl LiveActivityStream {
             alert: None,
             target: None,
             sound: None,
+            relevance_score: None,
             tags: None,
             metadata: None,
         }
     }
 
     request_setters!();
+    relevance_setter!();
     alert_setter!();
     channel_setter!();
     history_setters!(clearable);
@@ -796,6 +815,9 @@ pub struct LiveActivityStart {
     /// The sound to play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<String>,
+    /// The order among Live Activities, from 0 to 100, or `None` for the iOS default order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance_score: Option<f64>,
     /// The Tags that organize history.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
@@ -815,12 +837,14 @@ impl LiveActivityStart {
             alert: None,
             target: None,
             sound: None,
+            relevance_score: None,
             tags: None,
             metadata: None,
         }
     }
 
     request_setters!();
+    relevance_setter!();
     alert_setter!();
     channel_setter!();
     history_setters!();
@@ -849,6 +873,9 @@ pub struct LiveActivityUpdate {
     /// The sound to play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<String>,
+    /// The new order among Live Activities, from 0 to 100, or `None` to keep the current score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance_score: Option<f64>,
     /// The new Tags, or `None` to keep the stored ones.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
@@ -866,12 +893,14 @@ impl LiveActivityUpdate {
             action: None,
             secondary_action: None,
             sound: None,
+            relevance_score: None,
             tags: None,
             metadata: None,
         }
     }
 
     request_setters!();
+    relevance_setter!();
     history_setters!(clearable);
 }
 
