@@ -384,6 +384,7 @@ fn live_activity_requests_match() {
             .alert(alert.clone())
             .channels(["ops"])
             .sound("glitch")
+            .relevance_score(80)
             .tags(["search"])
             .metadata("records", 1200),
         &["channels"],
@@ -408,6 +409,7 @@ fn live_activity_requests_match() {
             .alert(alert)
             .channels(["ops"])
             .sound("chime")
+            .relevance_score(80)
             .tags(["search"])
             .metadata("records", 1200),
         &[],
@@ -418,6 +420,7 @@ fn live_activity_requests_match() {
             .action(open.clone())
             .secondary_action(webhook.clone())
             .sound("chime")
+            .relevance_score(0)
             .tags(["search"])
             .metadata("records", 1200),
         &[],

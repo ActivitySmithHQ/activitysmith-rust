@@ -216,6 +216,35 @@ async fn starts_updates_and_ends_a_live_activity() {
     );
 }
 
+#[test]
+fn relevance_score_is_sent_only_when_set() {
+    let state = || ContentState::value("Deploy", "Live");
+    let requests = |score: Option<f64>| {
+        let mut start = LiveActivityStart::new(state());
+        let mut update = LiveActivityUpdate::new("act_1", state());
+        let mut stream = LiveActivityStream::new(state());
+        if let Some(score) = score {
+            start = start.relevance_score(score);
+            update = update.relevance_score(score);
+            stream = stream.relevance_score(score);
+        }
+        [
+            serde_json::to_value(start).unwrap(),
+            serde_json::to_value(update).unwrap(),
+            serde_json::to_value(stream).unwrap(),
+        ]
+    };
+
+    for score in [80.0, 0.0] {
+        for request in requests(Some(score)) {
+            assert_eq!(request["relevance_score"], json!(score), "{request}");
+        }
+    }
+    for request in requests(None) {
+        assert!(request.get("relevance_score").is_none(), "{request}");
+    }
+}
+
 #[tokio::test]
 async fn creates_and_updates_metrics() {
     let metric = json!({ "public_id": "m_1", "key": "mrr", "label": "MRR", "format": "currency",
