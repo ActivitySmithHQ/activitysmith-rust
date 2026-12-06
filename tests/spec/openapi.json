@@ -33,6 +33,10 @@
       "description": "Create metrics and update the values shown in ActivitySmith widgets."
     },
     {
+      "name": "Approvals",
+      "description": "Ask for a decision on the iPhone before a script or an agent continues."
+    },
+    {
       "name": "Account",
       "description": "Read the plan, the trial, and whether sends go through."
     },
@@ -479,6 +483,48 @@
               }
             }
           },
+          "413": {
+            "description": "Push Notification larger than the 4 KB Apple allows, even with a shortened message, or a request body over 100 KB",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "push_notification_too_large": {
+                    "value": {
+                      "error": "Push Notification too large",
+                      "code": "push_notification_too_large",
+                      "message": "This Push Notification is larger than the 4 KB Apple allows, even with a shortened message. Shorten the title, subtitle, payload, URLs, or actions. Use metadata for details that only need to appear in the app."
+                    }
+                  },
+                  "request_too_large": {
+                    "value": {
+                      "error": "Request too large",
+                      "code": "request_too_large",
+                      "message": "Request body is larger than the 100 KB limit. Nothing was sent."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "422": {
             "description": "No paired devices on the account, or no devices matched the effective channel target",
             "headers": {
@@ -810,6 +856,48 @@
                       "error": "Push notification cannot be replaced",
                       "code": "push_notification_dismissed",
                       "message": "This push notification was dismissed and cannot be replaced. Send a new push notification instead."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Push Notification larger than the 4 KB Apple allows, even with a shortened message, or a request body over 100 KB",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "push_notification_too_large": {
+                    "value": {
+                      "error": "Push Notification too large",
+                      "code": "push_notification_too_large",
+                      "message": "This Push Notification is larger than the 4 KB Apple allows, even with a shortened message. Shorten the title, subtitle, payload, URLs, or actions. Use metadata for details that only need to appear in the app."
+                    }
+                  },
+                  "request_too_large": {
+                    "value": {
+                      "error": "Request too large",
+                      "code": "request_too_large",
+                      "message": "Request body is larger than the 100 KB limit. Nothing was sent."
                     }
                   }
                 }
@@ -2876,6 +2964,1227 @@
         }
       }
     },
+    "/approvals": {
+      "post": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Request an approval",
+        "description": "Asks for a decision before your script or agent continues. Sends a Time Sensitive Push Notification that opens a review screen in the ActivitySmith app, where the user approves, rejects, or replies. With `options`, the user chooses one or replies.\n\nThe response returns at once with status `pending`. Call `GET /approvals/{approval_id}?wait=45` until the status is no longer `pending`. Continue only when the status is `approved`. An approval times out after 30 minutes.\n\nEvery call sends a new request. If a call fails without a response, the request may still have been sent.",
+        "operationId": "requestApproval",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "CLI",
+            "source": "activitysmith approval request \"Deploy to production?\" \\\n  --approve-label \"Deploy\" \\\n  --reject-label \"Cancel\" \\\n  --no-wait"
+          },
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"https://activitysmith.com/api/approvals\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"question\": \"Deploy to production?\",\n    \"approve_label\": \"Deploy\",\n    \"reject_label\": \"Cancel\"\n  }'"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              },
+              "examples": {
+                "default": {
+                  "value": {
+                    "question": "Deploy to production?",
+                    "approve_label": "Deploy",
+                    "reject_label": "Cancel"
+                  }
+                },
+                "with_context": {
+                  "value": {
+                    "question": "Run the database migration?",
+                    "details": "Adds an index to the orders table. Writes pause for about 10 seconds.",
+                    "execution_context": {
+                      "tool": "shell",
+                      "command": "npm run db:migrate"
+                    },
+                    "scope": {
+                      "type": "environment",
+                      "value": "production"
+                    },
+                    "changes": {
+                      "files_changed": 3,
+                      "lines_added": 48,
+                      "lines_removed": 6,
+                      "top_files": [
+                        "0042_orders_index.sql",
+                        "orders.ts"
+                      ]
+                    },
+                    "links": [
+                      {
+                        "title": "Pull request",
+                        "url": "https://github.com/acme/shop/pull/42"
+                      }
+                    ],
+                    "approve_label": "Migrate"
+                  }
+                },
+                "with_screenshot": {
+                  "value": {
+                    "question": "Publish the new pricing page?",
+                    "screenshots": [
+                      {
+                        "id": "scr_7Hq2LmZ9vT4cR8xW1nKd",
+                        "title": "New pricing page"
+                      }
+                    ],
+                    "approve_label": "Publish"
+                  }
+                },
+                "with_options": {
+                  "value": {
+                    "question": "Which settings layout should I ship?",
+                    "options": [
+                      {
+                        "id": "tabs",
+                        "label": "Tabs across the top"
+                      },
+                      {
+                        "id": "sidebar",
+                        "label": "Sidebar navigation",
+                        "recommended": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Approval requested and Push Notification sent",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponse"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "pending",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": null,
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:00:00.000Z"
+                      },
+                      "message": "The approval request is still pending."
+                    }
+                  },
+                  "with_options": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Which settings layout should I ship?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [
+                          {
+                            "id": "tabs",
+                            "label": "Tabs across the top",
+                            "recommended": false,
+                            "screenshot_id": null
+                          },
+                          {
+                            "id": "sidebar",
+                            "label": "Sidebar navigation",
+                            "recommended": true,
+                            "screenshot_id": null
+                          }
+                        ],
+                        "status": "pending",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": null,
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:00:00.000Z"
+                      },
+                      "message": "The approval request is still pending."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, such as a missing question or a screenshot that expired. Nothing was sent.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "missing_question": {
+                    "value": {
+                      "error": "Invalid request",
+                      "message": "question: Invalid input: expected string, received undefined"
+                    }
+                  },
+                  "screenshot_not_found": {
+                    "value": {
+                      "error": "Invalid request",
+                      "message": "Screenshot not found, expired, or already used: scr_7Hq2LmZ9vT4cR8xW1nKd. Upload it again and use the new ID."
+                    }
+                  },
+                  "invalid_target": {
+                    "value": {
+                      "error": "Invalid channel targeting",
+                      "message": "target.channels must be an array of channel slugs"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key is limited to Channels and cannot reach the requested ones",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenError"
+                },
+                "examples": {
+                  "channel_scope_violation": {
+                    "value": {
+                      "error": "Channel not allowed",
+                      "code": "api_key_scope_too_narrow",
+                      "message": "This API key cannot reach these channels: finance."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The approval was not sent: no device could be reached, or the account cannot send. Read `code` for the reason.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "no_paired_devices": {
+                    "value": {
+                      "error": "Approval not sent",
+                      "code": "no_paired_devices",
+                      "message": "No active iOS devices are paired yet. Download ActivitySmith from the App Store and pair your device.",
+                      "effective_channel_slugs": null,
+                      "app_store_url": "https://apps.apple.com/us/app/activitysmith/id6752254835"
+                    }
+                  },
+                  "no_channel_recipients": {
+                    "value": {
+                      "error": "Approval not sent",
+                      "code": "no_recipients_found",
+                      "message": "No active iOS devices matched the targeted channels.",
+                      "effective_channel_slugs": [
+                        "ops"
+                      ]
+                    }
+                  },
+                  "trial_expired": {
+                    "value": {
+                      "error": "Approval not sent",
+                      "code": "trial_expired",
+                      "message": "Your free trial has ended. Start a subscription or lifetime membership to resume using ActivitySmith.",
+                      "upgrade_url": "https://activitysmith.com/app/account?billing=upgrade"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before you retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approvals are unavailable for a moment. Nothing was sent.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-create\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Requesting an approval has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-create\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "error": "Approvals are unavailable",
+                      "message": "Try again in a moment."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/approvals/screenshots": {
+      "post": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Upload a screenshot for an approval",
+        "description": "Uploads one image to show on the review screen. Send the image file as the request body, then list the returned `screenshot.id` in `screenshots` when you request the approval. One approval can show up to 5 screenshots, and each upload works in one approval.\n\nAn upload that no approval uses is deleted after one hour. Screenshots are deleted 7 days after the approval ends.",
+        "operationId": "uploadApprovalScreenshot",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"https://activitysmith.com/api/approvals/screenshots\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\" \\\n  -H \"Content-Type: image/png\" \\\n  --data-binary \"@screenshot.png\""
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The image file, up to 2 MB. Set `Content-Type` to the type of the file.",
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Screenshot uploaded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalScreenshotUploadResponse"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "screenshot": {
+                        "id": "scr_7Hq2LmZ9vT4cR8xW1nKd",
+                        "content_type": "image/png",
+                        "bytes": 184320,
+                        "expires_at": "2026-12-04T13:00:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is empty or is not a valid image of the declared type",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_image": {
+                    "value": {
+                      "error": "Invalid image",
+                      "message": "The body is not a valid image/png file."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The image is larger than 2 MB",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "request_too_large": {
+                    "value": {
+                      "error": "Request too large",
+                      "code": "request_too_large",
+                      "message": "Request body is larger than the 2 MB limit. Nothing was sent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The `Content-Type` is not image/png, image/jpeg, or image/webp",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "unsupported_type": {
+                    "value": {
+                      "error": "Unsupported image type",
+                      "message": "Send the image as the request body with Content-Type image/png, image/jpeg, or image/webp."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before you retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approvals are unavailable for a moment",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approval-screenshots\"; r=29; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Uploading a screenshot has an account limit of 30 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approval-screenshots\"; q=30; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "error": "Approvals are unavailable",
+                      "message": "Try again in a moment."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/approvals/{approval_id}": {
+      "get": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Get or wait for an approval",
+        "description": "Returns the current state of an approval. Set `wait` to hold the request until the user decides or the wait ends, whichever comes first. If the status is still `pending`, call it again with the same ID. You can stop and continue later, because the ID stays valid.\n\nContinue only when the status is `approved`. Approvals are deleted 30 days after they end.",
+        "operationId": "getApproval",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "CLI",
+            "source": "activitysmith approval wait apr_Xk3pQ8mV2nR7tL9wB4yZ"
+          },
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl \"https://activitysmith.com/api/approvals/apr_Xk3pQ8mV2nR7tL9wB4yZ?wait=45\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "description": "The `approval.id` returned when the approval was requested.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "Seconds to wait for a decision, up to 45. The response returns as soon as the user decides. Defaults to 0, which returns the current state at once. Set your HTTP client timeout above this value.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 45,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponse"
+                },
+                "examples": {
+                  "approved": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "approved",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The user approved the request."
+                    }
+                  },
+                  "rejected": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "rejected",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The user rejected the request."
+                    }
+                  },
+                  "replied": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "replied",
+                        "reply": "Wait until 6 pm, then deploy.",
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The user replied instead of approving. Read approval.reply and follow it; do not run the original operation unless the reply says to."
+                    }
+                  },
+                  "chosen": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Which settings layout should I ship?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [
+                          {
+                            "id": "tabs",
+                            "label": "Tabs across the top",
+                            "recommended": false,
+                            "screenshot_id": null
+                          },
+                          {
+                            "id": "sidebar",
+                            "label": "Sidebar navigation",
+                            "recommended": true,
+                            "screenshot_id": null
+                          }
+                        ],
+                        "status": "chosen",
+                        "reply": null,
+                        "selected_option_id": "sidebar",
+                        "selected_option": {
+                          "id": "sidebar",
+                          "label": "Sidebar navigation",
+                          "recommended": true,
+                          "screenshot_id": null
+                        },
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The user chose one of the options. Read approval.selected_option and do that one."
+                    }
+                  },
+                  "pending": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "pending",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": null,
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:00:00.000Z"
+                      },
+                      "message": "The approval request is still pending."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No approval with this ID on the account",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Approval not found",
+                      "code": "approval_not_found",
+                      "message": "No approval with this ID exists on this account.",
+                      "approval_id": "apr_Xk3pQ8mV2nR7tL9wB4yZ"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before you retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approvals are unavailable for a moment",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "error": "Approvals are unavailable",
+                      "message": "Try again in a moment."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/approvals/{approval_id}/cancel": {
+      "post": {
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Cancel an approval",
+        "description": "Withdraws a pending approval that is no longer needed and removes its Push Notification from the devices. If the approval already ended, nothing changes and the response shows its final status. Check `approval.status` in the response.",
+        "operationId": "cancelApproval",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "CLI",
+            "source": "activitysmith approval cancel apr_Xk3pQ8mV2nR7tL9wB4yZ"
+          },
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"https://activitysmith.com/api/approvals/apr_Xk3pQ8mV2nR7tL9wB4yZ/cancel\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "description": "The `approval.id` returned when the approval was requested.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval, cancelled or already ended",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponse"
+                },
+                "examples": {
+                  "cancelled": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "cancelled",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The approval request was cancelled."
+                    }
+                  },
+                  "already_approved": {
+                    "value": {
+                      "approval": {
+                        "id": "apr_Xk3pQ8mV2nR7tL9wB4yZ",
+                        "question": "Deploy to production?",
+                        "details": null,
+                        "execution_context": null,
+                        "scope": null,
+                        "changes": null,
+                        "links": [],
+                        "screenshots": [],
+                        "options": [],
+                        "status": "approved",
+                        "reply": null,
+                        "selected_option_id": null,
+                        "selected_option": null,
+                        "effective_channel_slugs": null,
+                        "expires_at": "2026-12-04T12:30:00.000Z",
+                        "decided_at": "2026-12-04T12:01:00.000Z",
+                        "created_at": "2026-12-04T12:00:00.000Z",
+                        "updated_at": "2026-12-04T12:01:00.000Z"
+                      },
+                      "message": "The user approved the request."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No approval with this ID on the account",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Approval not found",
+                      "code": "approval_not_found",
+                      "message": "No approval with this ID exists on this account.",
+                      "approval_id": "apr_Xk3pQ8mV2nR7tL9wB4yZ"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before you retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approvals are unavailable for a moment",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; r=599; t=60, \"account:approvals-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Approvals have an IP limit of 600 requests per 60 seconds. Reading and cancelling approvals has an account limit of 120 requests per 60 seconds.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:approvals\"; q=600; w=60, \"account:approvals-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalError"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "error": "Approvals are unavailable",
+                      "message": "Try again in a moment."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account": {
       "get": {
         "tags": [
@@ -3189,6 +4498,557 @@
       }
     },
     "schemas": {
+      "ApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The decision to make, as one short question. It is the message of the Push Notification and the heading of the review screen."
+          },
+          "details": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Context that helps the user decide, such as what happens after they approve. Shown in full on the review screen."
+          },
+          "execution_context": {
+            "$ref": "#/components/schemas/ApprovalExecutionContext"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApprovalScope"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/ApprovalChanges"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalLink"
+            },
+            "maxItems": 5,
+            "description": "Links that help the user check the work. They open in the app."
+          },
+          "screenshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalScreenshotInput"
+            },
+            "maxItems": 5,
+            "description": "Screenshots to show on the review screen. Upload each one first with `POST /approvals/screenshots`."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOptionInput"
+            },
+            "minItems": 2,
+            "maxItems": 4,
+            "description": "Choices to show instead of Approve and Reject. The user picks one or replies. Mark at most one as `recommended`. `approve_label` and `reject_label` are ignored when you send options."
+          },
+          "approve_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "default": "Approve",
+            "description": "Title of the approve button. Use a clear verb, such as Deploy or Send."
+          },
+          "reject_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "default": "Reject",
+            "description": "Title of the reject button, such as Cancel."
+          },
+          "target": {
+            "$ref": "#/components/schemas/ChannelTarget"
+          },
+          "sound": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Optional sound for the approval Push Notification, for example a different sound for each agent. Omit it to play the Approvals sound picked on the device. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound."
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "ApprovalExecutionContext": {
+        "type": "object",
+        "description": "The operation that waits for approval. Up to 16,000 characters as JSON. It is shown to the user and does not limit what your code can run.",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Name of the tool or operation that waits for approval, such as shell."
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The exact command that waits for approval."
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Arguments that matter for the decision. Do not include credentials, tokens, or other secrets."
+          }
+        },
+        "required": [
+          "tool"
+        ]
+      },
+      "ApprovalScope": {
+        "type": "object",
+        "description": "Where the operation applies.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "working_directory",
+              "repository",
+              "project",
+              "environment",
+              "customer",
+              "account",
+              "resource"
+            ],
+            "description": "Kind of target the decision applies to."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The target, such as production."
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ]
+      },
+      "ApprovalChanges": {
+        "type": "object",
+        "description": "Summary of the file changes that the operation makes or ships. Counts only, never file contents.",
+        "properties": {
+          "files_changed": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Number of changed files."
+          },
+          "lines_added": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Lines added across all files."
+          },
+          "lines_removed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Lines removed across all files."
+          },
+          "top_files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "maxItems": 2,
+            "description": "Names of the 2 most changed files, most changed first. Paths are shortened to the file name."
+          }
+        },
+        "required": [
+          "files_changed",
+          "lines_added",
+          "lines_removed"
+        ]
+      },
+      "ApprovalLink": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Link title, such as Pull request."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 2000,
+            "description": "The https URL to open."
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ]
+      },
+      "ApprovalScreenshotInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The `screenshot.id` returned by the upload."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Short caption."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ApprovalOptionInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Short ID that you get back in `selected_option_id`. Unique in the request. Use letters, digits, hyphens, or underscores."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "What this option does, in a few words."
+          },
+          "recommended": {
+            "type": "boolean",
+            "description": "Marks the option you would pick."
+          },
+          "screenshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The ID of one of this request's `screenshots` that shows this option."
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "ApprovalScreenshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Screenshot ID."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Caption, or null."
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "ApprovalOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Option ID from the request."
+          },
+          "label": {
+            "type": "string",
+            "description": "Option label."
+          },
+          "recommended": {
+            "type": "boolean",
+            "description": "Whether the option was marked as recommended."
+          },
+          "screenshot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The screenshot that shows this option, or null."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "recommended",
+          "screenshot_id"
+        ]
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Approval ID. Use it to wait for, read, or cancel the approval."
+          },
+          "question": {
+            "type": "string",
+            "description": "The question from the request."
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The details from the request, or null."
+          },
+          "execution_context": {
+            "description": "The operation from the request, or null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalExecutionContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "description": "The scope from the request, or null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changes": {
+            "description": "The change summary from the request, or null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalChanges"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalLink"
+            },
+            "description": "The links from the request."
+          },
+          "screenshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalScreenshot"
+            },
+            "description": "The screenshots from the request."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOption"
+            },
+            "description": "The options from the request. Empty when the user approves or rejects."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`: no decision yet. `approved`: continue. `rejected`: do not continue. `replied`: the user wrote `reply` instead; follow it, and do not run the action unless the reply says to. `chosen`: the user picked `selected_option`. `timed_out`: no decision within 30 minutes. `cancelled`: the request was withdrawn. Treat any other value as not approved."
+          },
+          "reply": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text the user wrote when the status is `replied`, otherwise null."
+          },
+          "selected_option_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the chosen option when the status is `chosen`, otherwise null."
+          },
+          "selected_option": {
+            "description": "The chosen option when the status is `chosen`, otherwise null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective_channel_slugs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The channels that were asked, or null for every device on the account."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the approval times out, 30 minutes after it was requested."
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the approval ended, or null while it is pending."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the approval was requested."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the approval last changed."
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "details",
+          "execution_context",
+          "scope",
+          "changes",
+          "links",
+          "screenshots",
+          "options",
+          "status",
+          "reply",
+          "selected_option_id",
+          "selected_option",
+          "effective_channel_slugs",
+          "expires_at",
+          "decided_at",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/Approval"
+          },
+          "message": {
+            "type": "string",
+            "description": "The status in plain words. Read `approval.status` in code, because this text can change."
+          }
+        },
+        "required": [
+          "approval",
+          "message"
+        ]
+      },
+      "ApprovalScreenshotUploadResponse": {
+        "type": "object",
+        "properties": {
+          "screenshot": {
+            "$ref": "#/components/schemas/ApprovalScreenshotUpload"
+          }
+        },
+        "required": [
+          "screenshot"
+        ]
+      },
+      "ApprovalScreenshotUpload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Screenshot ID. List it in `screenshots` when you request the approval."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "Image type of the upload."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Size of the image in bytes."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the upload is deleted if no approval uses it."
+          }
+        },
+        "required": [
+          "id",
+          "content_type",
+          "bytes",
+          "expires_at"
+        ]
+      },
+      "ApprovalError": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Short error name."
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong. Not present on every error."
+          },
+          "code": {
+            "type": "string",
+            "description": "Machine-readable reason. `no_paired_devices`: the account has no paired iPhone or iPad. `no_recipients_found`: devices are paired, but none is in the targeted channels. `push_token_unregistered`: open ActivitySmith on the device to reconnect it. `push_delivery_failed`: try again shortly. `push_notification_too_large`: shorten the question or options. `trial_expired`, `trial_exhausted`, `billing_overage_cap_reached`: the account cannot send; see `upgrade_url`. `approval_not_found`: no approval has this ID. Treat an unknown value as a general error. Not present on every error."
+          },
+          "approval_id": {
+            "type": "string",
+            "description": "The ID that was not found."
+          },
+          "effective_channel_slugs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The channels that were targeted, or null for every device on the account. Present when no device could be reached."
+          },
+          "app_store_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "ActivitySmith on the App Store. Present when the code is no_paired_devices."
+          },
+          "upgrade_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to start a plan. Present when the account cannot send."
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
       "AccountDevice": {
         "type": "object",
         "description": "An iPhone or iPad paired to the account, one entry per device and owner.",
@@ -4239,7 +6099,7 @@
         "properties": {
           "metadata": { "$ref": "#/components/schemas/Metadata" },
           "title": { "type": "string" },
-          "message": { "type": "string" },
+          "message": { "description": "Optional message body. Apple limits a notification to 4 KB, so a longer message is shortened on the device. Notification history keeps up to 16 KB.", "type": "string" },
           "subtitle": { "type": "string" },
           "icon": {
             "type": "string",
@@ -4271,6 +6131,7 @@
             "description": "Optional interactive actions shown when users expand the notification. Cannot be combined with `media`."
           },
           "payload": {
+            "description": "Optional custom JSON delivered with the notification. It counts toward Apple's 4 KB limit. Use `metadata` for details that only need to appear in the app.",
             "type": "object",
             "additionalProperties": true
           },
@@ -4318,6 +6179,7 @@
             "type": "string"
           },
           "message": {
+            "description": "Optional message body. Apple limits a notification to 4 KB, so a longer message is shortened on the device. Notification history keeps up to 16 KB.",
             "type": "string"
           },
           "subtitle": {
@@ -4351,6 +6213,7 @@
             "description": "Optional interactive actions shown when users expand the notification. Cannot be combined with `media`."
           },
           "payload": {
+            "description": "Optional custom JSON delivered with the notification. It counts toward Apple's 4 KB limit. Use `metadata` for details that only need to appear in the app.",
             "type": "object",
             "additionalProperties": true
           },
@@ -4444,7 +6307,8 @@
           "alert": { "$ref": "#/components/schemas/AlertPayload" },
           "target": { "$ref": "#/components/schemas/ChannelTarget" },
           "tags": { "$ref": "#/components/schemas/TagSlugs" },
-          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for the start. Omit it to play the Live Activities sound picked on the device. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] }
+          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for the start. Omit it to play the Live Activities sound picked on the device. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
+          "relevance_score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Optional order when several Live Activities run at once, from 0 to 100. iOS shows the Live Activity with the highest score in the Dynamic Island and first on the Lock Screen. It changes only the order, never delivery. Omit it to use the iOS default order. Later updates keep this score unless they send a new one.", "examples": [80] }
         },
         "additionalProperties": false
       },
@@ -4493,7 +6357,8 @@
             "$ref": "#/components/schemas/TagSlugs",
             "description": "Optional tags to organize and filter notification history. Omit this field on later updates to keep the current tags, send tags again to replace them, or send an empty array to clear them."
           },
-          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this call. A call that starts a Live Activity plays the Live Activities sound picked on the device unless you set one. Updates are silent unless you set one. iOS plays an update sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] }
+          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this call. A call that starts a Live Activity plays the Live Activities sound picked on the device unless you set one. Updates are silent unless you set one. iOS plays an update sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
+          "relevance_score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Optional order when several Live Activities run at once, from 0 to 100. iOS shows the Live Activity with the highest score in the Dynamic Island and first on the Lock Screen. It changes only the order, never delivery. Omit it to keep the stream's current score; a stream without one uses the iOS default order. The score carries over when the stream starts a new Live Activity.", "examples": [80] }
         },
         "additionalProperties": false
       },
@@ -4758,7 +6623,8 @@
             "$ref": "#/components/schemas/LiveActivityAction",
             "description": "Optional secondary action button. Supported for alert, progress, segmented_progress, and value Live Activities. Uses the same open_url and webhook shapes as action, including app URL schemes and dismiss_after_action."
           },
-          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this update. Updates are silent unless you set one. iOS plays the sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] }
+          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this update. Updates are silent unless you set one. iOS plays the sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
+          "relevance_score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Optional new order for this Live Activity, from 0 to 100. Higher scores show first in the Dynamic Island and on the Lock Screen. Omit it to keep the current score.", "examples": [80] }
         },
         "additionalProperties": false
       },
