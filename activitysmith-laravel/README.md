@@ -157,6 +157,18 @@ impl Receives<LiveActivityChannel> for Team {
 
 Queue workers can run jobs out of order. When updates follow each other quickly, use `send` instead of `queue`.
 
+When several Live Activities run at once, `relevance_score` chooses which one shows first in the Dynamic Island and on the Lock Screen. Send a number from 0 to 100. Higher numbers show first. The score changes only the order.
+
+```rust
+use activitysmith_laravel::LiveActivityStream;
+
+LiveActivityMessage::stream(
+    "nightly-backup",
+    LiveActivityStream::new(ContentState::segmented_progress("Nightly Backup", self.step, 3))
+        .relevance_score(90),
+)
+```
+
 ## Lock Screen Widgets
 
 ![Lock screen widgets](https://cdn.activitysmith.com/features/lock-screen-widgets.png)
