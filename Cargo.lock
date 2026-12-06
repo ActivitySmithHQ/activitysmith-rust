@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "activitysmith"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "jsonschema",
  "reqwest",
@@ -17,7 +17,7 @@ dependencies = [
 
 [[package]]
 name = "activitysmith-laravel"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "activitysmith",
  "laravel-rust",
