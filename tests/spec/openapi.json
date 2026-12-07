@@ -1260,6 +1260,240 @@
         }
       }
     },
+    "/live-activity/list": {
+      "get": {
+        "tags": [
+          "LiveActivities"
+        ],
+        "summary": "List Live Activities",
+        "description": "Lists the Live Activities sent from the account, newest first, with their latest content. Use `status=in_progress` to see what is running now, for example so several apps can agree on `relevance_score` values before they send. Test sends from the ActivitySmith app are not listed. Channel-scoped API keys cannot list Live Activities.",
+        "operationId": "listLiveActivities",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl \"https://activitysmith.com/api/live-activity/list?status=in_progress\" \\\n  -H \"Authorization: Bearer $YOUR_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only return Live Activities with this status. A Live Activity that iOS ended at `expires_at` shows as `expired`. Omit for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in_progress",
+                "completed",
+                "cancelled",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "description": "Only return Live Activities with these Tags. Separate up to 20 Tag slugs with commas, such as `encoding,production`. Matching is case-insensitive.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "encoding,production"
+          },
+          {
+            "name": "tag_mode",
+            "in": "query",
+            "required": false,
+            "description": "How tags combine: `all` requires every Tag, `any` requires at least one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum Live Activities to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Live Activities to skip. Use `meta.next_offset` from the previous page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live Activities",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing Live Activities has an IP limit of 600 requests and an account limit of 120 requests per 60 seconds. It does not count toward the 300 Live Activity updates a minute.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveActivityListResponse"
+                },
+                "examples": {
+                  "running": {
+                    "value": {
+                      "live_activities": [
+                        {
+                          "activity_id": "la_8f2c1d9e4b7a",
+                          "stream_key": "video-encode",
+                          "status": "in_progress",
+                          "stream_status": "active",
+                          "relevance_score": 80,
+                          "content_state": {
+                            "type": "progress",
+                            "title": "launch-trailer.mov",
+                            "subtitle": "Encode · 14.5 fps · ETA 12m",
+                            "percentage": 42,
+                            "color": "green"
+                          },
+                          "channels": [],
+                          "tags": [
+                            "encoding"
+                          ],
+                          "metadata": {
+                            "job_id": "job-1042"
+                          },
+                          "expires_at": "2026-12-07T05:05:16.000Z",
+                          "created_at": "2026-12-06T21:05:16.000Z",
+                          "updated_at": "2026-12-06T21:09:40.000Z"
+                        }
+                      ],
+                      "meta": {
+                        "total": 1,
+                        "limit": 50,
+                        "offset": 0,
+                        "has_more": false,
+                        "next_offset": null,
+                        "status": "in_progress"
+                      }
+                    }
+                  },
+                  "none_running": {
+                    "value": {
+                      "live_activities": [],
+                      "meta": {
+                        "total": 0,
+                        "limit": 50,
+                        "offset": 0,
+                        "has_more": false,
+                        "next_offset": null,
+                        "status": "in_progress"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, tag_mode, or tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_status": {
+                    "value": {
+                      "error": "Invalid status",
+                      "code": "invalid_status",
+                      "message": "status must be one of in_progress, completed, cancelled, expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key is limited to Channels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenError"
+                },
+                "examples": {
+                  "api_key_scope_too_narrow": {
+                    "value": {
+                      "error": "API key scope too narrow",
+                      "code": "api_key_scope_too_narrow",
+                      "message": "Listing Live Activities needs an API key with access to all recipients. Use an all-recipients key."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities-read\"; r=0; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing Live Activities has an IP limit of 600 requests and an account limit of 120 requests per 60 seconds. It does not count toward the 300 Live Activity updates a minute.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities-read\"; q=120; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/live-activity/stream/{stream_key}": {
       "put": {
         "tags": ["LiveActivities"],
@@ -5361,7 +5595,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           }
         },
         "dependentRequired": { "upper_limit": ["value"] },
@@ -5478,7 +5712,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           }
         },
         "dependentRequired": { "upper_limit": ["value"] },
@@ -5585,7 +5819,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           },
           "auto_dismiss_minutes": {
             "type": "integer",
@@ -5688,7 +5922,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           },
           "metrics": {
             "type": "array",
@@ -6291,6 +6525,161 @@
         },
         "required": ["success", "notification_id", "dismissed_at"],
         "additionalProperties": false
+      },
+      "LiveActivitySummary": {
+        "type": "object",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "description": "Live Activity ID."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `stream_key` you sent to `PUT /live-activity/stream/{stream_key}`. Null for Live Activities started with `POST /live-activity/start`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in_progress",
+              "completed",
+              "cancelled",
+              "expired"
+            ],
+            "description": "`in_progress` while it runs. `expired` when iOS ended it at `expires_at` without an end request."
+          },
+          "stream_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State of the stream behind this Live Activity, such as `active` or `paused`. Null without a stream."
+          },
+          "relevance_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The stream's current `relevance_score`, from 0 to 100. Null when the stream has none or there is no stream.",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "content_state": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "The latest `content_state` sent, with the same fields as in the stream request. Null if no content was recorded."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Channel slugs the Live Activity was sent to. Empty when it went to the whole account."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tag slugs on the Live Activity."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The `metadata` sent with the Live Activity."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When iOS ends the Live Activity if no end request arrives.",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the latest update was sent."
+          }
+        },
+        "required": [
+          "activity_id",
+          "stream_key",
+          "status",
+          "stream_status",
+          "relevance_score",
+          "content_state",
+          "channels",
+          "tags",
+          "metadata",
+          "expires_at",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "LiveActivityListResponse": {
+        "type": "object",
+        "properties": {
+          "live_activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveActivitySummary"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "Live Activities matching the filters."
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "has_more": {
+                "type": "boolean"
+              },
+              "next_offset": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Offset for the next page, or null on the last page."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The `status` filter, or null for all."
+              }
+            },
+            "required": [
+              "total",
+              "limit",
+              "offset",
+              "has_more",
+              "next_offset",
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "live_activities",
+          "meta"
+        ]
       },
       "LiveActivityStartRequest": {
         "type": "object",
