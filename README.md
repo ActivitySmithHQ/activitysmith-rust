@@ -597,7 +597,7 @@ activitysmith.live_activities.stream("search-reindex", stream).await?;
 
 #### Secondary action
 
-![Alert Live Activity with primary and secondary action buttons](https://cdn.activitysmith.com/features/live-activity-secondary-action.png)
+![Segmented Progress Live Activity with View Logs and Rollback buttons](https://cdn.activitysmith.com/features/live-activity-guide/secondary-action.png)
 
 Use `secondary_action` when you want a second button beside the primary `action`.
 
@@ -605,36 +605,28 @@ The secondary action button is supported for `value`, `alert`, `segmented_progre
 
 ```rust
 let stream = LiveActivityStream::new(
-    ContentState::alert(
-        "Approval Needed",
-        "Should I send the follow-up email to Brightlane?",
-    )
-    .color(Color::Green)
-    .icon(Icon::new("sparkles").color(Color::Green))
-    .badge(Badge::new("Agent").color(Color::Green)),
+    ContentState::segmented_progress("Deploying payments-api", 3, 5)
+        .subtitle("Running database migrations")
+        .color(Color::Blue)
+        .icon(Icon::new("shippingbox").color(Color::Purple))
+        .badge(Badge::new("Prod").color(Color::Green)),
 )
-.action(
-    LiveActivityAction::webhook(
-        "Send",
-        "https://agent.example.com/live-activity/approve",
-    )
-    .body(json!({
-        "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
-        "decision": "send",
-    })),
-)
+.action(LiveActivityAction::open_url(
+    "View Logs",
+    "https://ci.example.com/deploys/482",
+))
 .secondary_action(
     LiveActivityAction::webhook(
-        "Deny",
-        "https://agent.example.com/live-activity/deny",
+        "Rollback",
+        "https://deploy.example.com/hooks/rollback",
     )
     .body(json!({
-        "approval_id": "approval_01JY3J7Q9S0P8M1V5PZK7DR4M2",
-        "decision": "deny",
+        "service": "payments-api",
+        "deploy_id": "482",
     })),
 );
 
-activitysmith.live_activities.stream("agent-approval", stream).await?;
+activitysmith.live_activities.stream("deploy-payments-api", stream).await?;
 ```
 
 ### Live Activity Sounds
