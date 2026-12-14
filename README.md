@@ -70,7 +70,7 @@ activitysmith.notifications.send(notification).await?;
 
 ### Rich Push Notifications with Media
 
-![Rich Push Notification with image](https://cdn.activitysmith.com/features/rich-push-notification-with-image.png)
+![Rich Push Notification with image](https://cdn.activitysmith.com/features/rich-push-notification-with-image-v2.png)
 
 ```rust
 let notification = PushNotification::new("Homepage ready")
@@ -82,7 +82,7 @@ activitysmith.notifications.send(notification).await?;
 
 Attach images, videos, or audio to your Push Notifications. Press and hold the notification to preview the media.
 
-![Rich Push Notification with audio](https://cdn.activitysmith.com/features/rich-push-notification-with-audio.png)
+![Rich Push Notification with audio](https://cdn.activitysmith.com/features/rich-push-notification-with-audio-v2.png)
 
 What will work:
 
