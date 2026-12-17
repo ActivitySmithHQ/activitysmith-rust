@@ -1,6 +1,7 @@
 //! Sends every request over HTTP to a local server.
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
 
 use activitysmith::transport::{Request, Response, Transport, TransportFuture};
 use activitysmith::*;
@@ -343,6 +344,246 @@ async fn lists_devices() {
             Json::Null
         )
     );
+}
+
+/// A scheduled send, as the API returns it.
+fn scheduled_send(kind: &str, stream_key: Option<&str>) -> Json {
+    json!({ "schedule_id": "sch_1", "kind": kind, "status": "scheduled", "status_reason": null,
+        "send_at": "2027-01-05T09:00:00.000Z", "stream_key": stream_key,
+        "request": { "title": "Standup" }, "result": null, "created_at": TIME,
+        "finished_at": null })
+}
+
+/// The `202` response to a scheduled request.
+fn accepted(kind: &str, stream_key: Option<&str>) -> ResponseTemplate {
+    let mut body = scheduled_send(kind, stream_key);
+    body["success"] = json!(true);
+    body["scheduled"] = json!(true);
+    body["message"] = json!("Scheduled for 2027-01-05T09:00:00.000Z");
+
+    ResponseTemplate::new(202).set_body_json(body)
+}
+
+#[tokio::test]
+async fn schedules_a_push_notification() {
+    let (server, activitysmith) = self::server(accepted("push_notification", None)).await;
+    let send_at = UNIX_EPOCH + Duration::from_secs(1_799_139_600);
+    let scheduled = activitysmith
+        .notifications
+        .schedule(PushNotification::new("Standup").send_at(send_at))
+        .await
+        .unwrap();
+
+    assert_eq!(scheduled.schedule_id, "sch_1");
+    assert_eq!(scheduled.kind, ScheduledSendKind::PushNotification.as_str());
+    assert_eq!(scheduled.status, ScheduledSendStatus::Scheduled.as_str());
+    assert!(scheduled.scheduled);
+    assert_eq!(scheduled.request["title"], "Standup");
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "POST",
+            "/push-notification",
+            json!({ "title": "Standup", "send_at": "2027-01-05T09:00:00.000Z" })
+        )
+    );
+
+    let (server, activitysmith) = self::server(accepted("push_notification", None)).await;
+    let mut notification = PushNotification::new("Standup");
+    notification.send_at = Some("2027-01-05T10:00:00+01:00".to_owned());
+    activitysmith
+        .notifications
+        .schedule(notification)
+        .await
+        .unwrap();
+    assert_eq!(
+        only_request(&server).await.2["send_at"],
+        "2027-01-05T10:00:00+01:00"
+    );
+}
+
+#[tokio::test]
+async fn schedules_live_activity_stream_updates_and_ends() {
+    let response = accepted("live_activity_stream_set", Some("backup"));
+    let (server, activitysmith) = self::server(response).await;
+    let stream = LiveActivityStream::new(ContentState::progress("Backup", 50)).send_in_seconds(300);
+    let scheduled = activitysmith
+        .live_activities
+        .schedule_stream("backup", stream)
+        .await
+        .unwrap();
+    assert_eq!(scheduled.stream_key.as_deref(), Some("backup"));
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "PUT",
+            "/live-activity/stream/backup",
+            json!({ "content_state": { "title": "Backup", "type": "progress",
+                "percentage": 50.0 }, "send_in_seconds": 300 })
+        )
+    );
+
+    let response = accepted("live_activity_stream_end", Some("backup"));
+    let (server, activitysmith) = self::server(response).await;
+    let scheduled = activitysmith
+        .live_activities
+        .schedule_end_stream("backup", LiveActivityStreamEnd::new().send_in_seconds(600))
+        .await
+        .unwrap();
+    assert_eq!(scheduled.kind, "live_activity_stream_end");
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "DELETE",
+            "/live-activity/stream/backup",
+            json!({ "send_in_seconds": 600 })
+        )
+    );
+}
+
+#[tokio::test]
+async fn lists_reads_and_cancels_scheduled_sends() {
+    let body = json!({ "scheduled": [scheduled_send("live_activity_stream_set", Some("backup"))],
+        "meta": { "total": 1, "limit": 10, "offset": 20, "has_more": false,
+            "next_offset": null }, "server_time": TIME });
+    let (server, activitysmith) = self::server(ok(body.clone())).await;
+    let options = ScheduledSendListOptions::new()
+        .status(ScheduledSendStatus::Scheduled)
+        .kind(ScheduledSendKind::LiveActivityStreamSet)
+        .stream_key("backup")
+        .limit(10)
+        .offset(20);
+    let list = activitysmith.scheduled.list(options).await.unwrap();
+    assert_eq!(list.scheduled[0].schedule_id, "sch_1");
+    assert_eq!(list.meta.next_offset, None);
+    assert_eq!(list.server_time, TIME);
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "GET",
+            "/scheduled?status=scheduled&kind=live_activity_stream_set&stream_key=backup\
+             &limit=10&offset=20",
+            Json::Null
+        )
+    );
+
+    let (server, activitysmith) = self::server(ok(body)).await;
+    activitysmith
+        .scheduled
+        .list(ScheduledSendListOptions::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        only_request(&server).await,
+        expect("GET", "/scheduled", Json::Null)
+    );
+
+    let mut sent = scheduled_send("push_notification", None);
+    sent["status"] = json!("sent");
+    sent["result"] = json!({ "http_status": 200, "notification_id": "ntf_1" });
+    sent["server_time"] = json!(TIME);
+    let (server, activitysmith) = self::server(ok(sent)).await;
+    let detail = activitysmith.scheduled.get("sch_1").await.unwrap();
+    assert_eq!(detail.status, "sent");
+    assert_eq!(detail.result.unwrap()["notification_id"], "ntf_1");
+    assert_eq!(
+        only_request(&server).await,
+        expect("GET", "/scheduled/sch_1", Json::Null)
+    );
+
+    let mut cancelled = scheduled_send("push_notification", None);
+    cancelled["status"] = json!("cancelled");
+    cancelled["status_reason"] = json!("cancelled_by_request");
+    cancelled["success"] = json!(true);
+    let (server, activitysmith) = self::server(ok(cancelled)).await;
+    let response = activitysmith.scheduled.cancel("sch_1").await.unwrap();
+    assert_eq!(
+        response.status_reason.as_deref(),
+        Some("cancelled_by_request")
+    );
+    assert_eq!(
+        only_request(&server).await,
+        expect("DELETE", "/scheduled/sch_1", Json::Null)
+    );
+
+    let conflict = ResponseTemplate::new(409).set_body_json(json!({
+        "error": "Scheduled send already finished", "code": "scheduled_send_not_pending",
+        "message": "It is already sent." }));
+    let (_server, activitysmith) = self::server(conflict).await;
+    let error = activitysmith.scheduled.cancel("sch_1").await.unwrap_err();
+    let error = error.api().unwrap();
+    assert_eq!(error.status, 409);
+    assert_eq!(error.code.as_deref(), Some("scheduled_send_not_pending"));
+}
+
+#[tokio::test]
+async fn timing_goes_only_to_the_schedule_methods() {
+    let (server, activitysmith) = self::server(ok(json!({}))).await;
+    let notifications = &activitysmith.notifications;
+    let live_activities = &activitysmith.live_activities;
+    let state = || ContentState::progress("Backup", 50);
+    let errors = [
+        notifications
+            .send(PushNotification::new("Later").send_in_seconds(60))
+            .await
+            .unwrap_err(),
+        notifications
+            .schedule(PushNotification::new("Now"))
+            .await
+            .unwrap_err(),
+        notifications
+            .schedule(
+                PushNotification::new("Both")
+                    .send_at(UNIX_EPOCH)
+                    .send_in_seconds(60),
+            )
+            .await
+            .unwrap_err(),
+        live_activities
+            .stream(
+                "backup",
+                LiveActivityStream::new(state()).send_at(UNIX_EPOCH),
+            )
+            .await
+            .unwrap_err(),
+        live_activities
+            .schedule_stream("backup", LiveActivityStream::new(state()))
+            .await
+            .unwrap_err(),
+        live_activities
+            .schedule_stream(
+                "backup",
+                LiveActivityStream::new(state())
+                    .send_at(UNIX_EPOCH)
+                    .send_in_seconds(60),
+            )
+            .await
+            .unwrap_err(),
+        live_activities
+            .end_stream_with("backup", LiveActivityStreamEnd::new().send_in_seconds(60))
+            .await
+            .unwrap_err(),
+        live_activities
+            .schedule_end_stream("backup", LiveActivityStreamEnd::new())
+            .await
+            .unwrap_err(),
+        activitysmith.scheduled.get("").await.unwrap_err(),
+        activitysmith.scheduled.cancel("..").await.unwrap_err(),
+    ];
+
+    for error in &errors {
+        assert!(matches!(error, Error::InvalidRequest(_)), "{error:?}");
+    }
+    assert_eq!(
+        errors[0].to_string(),
+        "invalid ActivitySmith request: send_at and send_in_seconds schedule the request, so \
+         call `schedule` instead of `send`"
+    );
+    assert_eq!(
+        errors[2].to_string(),
+        "invalid ActivitySmith request: send either send_at or send_in_seconds, not both"
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]

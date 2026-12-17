@@ -715,6 +715,85 @@ Pass `0` to clear the badge.
 activitysmith.badge_count(0).await?;
 ```
 
+## Scheduling
+
+Send a Push Notification or a Live Activity update later instead of right now. ActivitySmith stores the request and sends it at the time you pick, so your script can exit right after it schedules. See [Scheduling](https://activitysmith.com/docs/scheduling) for how scheduled sends work.
+
+### Schedule a Push Notification
+
+Call `schedule` with `send_in_seconds` to send it after a delay. `send` sends right away and refuses timing fields:
+
+```rust
+let reminder = PushNotification::new("Standup in 5 minutes").send_in_seconds(300);
+let scheduled = activitysmith.notifications.schedule(reminder).await?;
+
+println!("{}", scheduled.schedule_id);
+```
+
+Nothing is sent yet. The result is the scheduled send. Keep its `schedule_id` to check on it or cancel it.
+
+To send at an exact time, call `send_at` instead with a `SystemTime`. Choose a time up to 30 days ahead. Set `send_at` or `send_in_seconds`, not both.
+
+```rust
+use std::time::{Duration, SystemTime};
+
+let tomorrow = SystemTime::now() + Duration::from_secs(24 * 60 * 60);
+let notice = PushNotification::new("Your trial ends tomorrow").send_at(tomorrow);
+activitysmith.notifications.schedule(notice).await?;
+```
+
+### Schedule Live Activity Updates
+
+`schedule_stream` and `schedule_end_stream` take a `LiveActivityStream` and a `LiveActivityStreamEnd`. This starts a 15-minute timer in one minute and ends it 16 minutes from now:
+
+```rust
+let timer = ContentState::timer("Standup").duration_seconds(900);
+let start = LiveActivityStream::new(timer).send_in_seconds(60);
+activitysmith
+    .live_activities
+    .schedule_stream("standup-timer", start)
+    .await?;
+
+let end = LiveActivityStreamEnd::new().send_in_seconds(960);
+activitysmith
+    .live_activities
+    .schedule_end_stream("standup-timer", end)
+    .await?;
+```
+
+Updates to the same stream go out in order of their send times.
+
+### List and Cancel Scheduled Sends
+
+List what is still waiting:
+
+```rust
+let options = ScheduledSendListOptions::new().status(ScheduledSendStatus::Scheduled);
+let list = activitysmith.scheduled.list(options).await?;
+for send in list.scheduled {
+    println!("{} {} {}", send.schedule_id, send.kind, send.send_at);
+}
+```
+
+Cancel a scheduled send before it goes out:
+
+```rust
+activitysmith
+    .scheduled
+    .cancel("sch_4f2a9c1e7b3d5a8e6c0f1b2d")
+    .await?;
+```
+
+After it goes out, `get` shows the result, such as the `notification_id` it created:
+
+```rust
+let send = activitysmith
+    .scheduled
+    .get("sch_4f2a9c1e7b3d5a8e6c0f1b2d")
+    .await?;
+println!("{} {:?}", send.status, send.result);
+```
+
 ## Metadata
 
 Metadata adds extra information to Push Notification and Live Activity details in ActivitySmith. It does not appear in the notification or Live Activity on your device.

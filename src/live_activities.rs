@@ -4,10 +4,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::client::{Api, NO_BODY, segment};
-use crate::macros::{channel_setter, history_setters, text_setters};
+use crate::macros::{channel_setter, history_setters, schedule_setters, text_setters};
+use crate::scheduled::{send_later, send_now};
 use crate::transport::Method;
 use crate::value::optional_float;
-use crate::{ActionType, Metadata, Result, Target, Value, WebhookMethod};
+use crate::{
+    ActionType, Metadata, Result, ScheduledSendAcceptedResponse, Target, Value, WebhookMethod,
+};
 
 /// Starts, updates, and ends Live Activities. Reach it through
 /// [`ActivitySmith::live_activities`](crate::ActivitySmith::live_activities).
@@ -31,21 +34,63 @@ impl LiveActivities {
     /// Pass a [`ContentState`], or a [`LiveActivityStream`] to add buttons, a sound, Channels,
     /// Tags, or Metadata. A stream key can have letters, digits, `-`, and `_`.
     ///
+    /// To apply the update later, use [`schedule_stream`](Self::schedule_stream).
+    ///
     /// # Errors
     ///
-    /// Fails when the request fails or ActivitySmith refuses it.
+    /// Fails when the request is invalid or has `send_at` or `send_in_seconds`, the request
+    /// fails, or ActivitySmith refuses it.
     pub async fn stream(
         &self,
         stream_key: &str,
         stream: impl Into<LiveActivityStream>,
     ) -> Result<LiveActivityStreamResponse> {
+        let stream = stream.into();
+        send_now(
+            stream.send_at.as_ref(),
+            stream.send_in_seconds,
+            ("stream", "schedule_stream"),
+        )?;
         let key = segment("the stream key", stream_key)?;
 
         self.api
             .send(
                 Method::Put,
                 &format!("/live-activity/stream/{key}"),
-                Some(&stream.into()),
+                Some(&stream),
+            )
+            .await
+    }
+
+    /// Schedule the latest state of a Live Activity for later, like [`stream`](Self::stream)
+    /// does now. Set [`send_at`](LiveActivityStream::send_at) or
+    /// [`send_in_seconds`](LiveActivityStream::send_in_seconds) first.
+    ///
+    /// Nothing is sent yet. Keep the returned
+    /// [`schedule_id`](ScheduledSendAcceptedResponse::schedule_id) to read or cancel it with
+    /// [`ActivitySmith::scheduled`](crate::ActivitySmith::scheduled).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request is invalid or has neither `send_at` nor `send_in_seconds`, the
+    /// request fails, or ActivitySmith refuses it.
+    pub async fn schedule_stream(
+        &self,
+        stream_key: &str,
+        stream: LiveActivityStream,
+    ) -> Result<ScheduledSendAcceptedResponse> {
+        send_later(
+            stream.send_at.as_ref(),
+            stream.send_in_seconds,
+            ("stream", "schedule_stream"),
+        )?;
+        let key = segment("the stream key", stream_key)?;
+
+        self.api
+            .send(
+                Method::Put,
+                &format!("/live-activity/stream/{key}"),
+                Some(&stream),
             )
             .await
     }
@@ -71,21 +116,63 @@ impl LiveActivities {
     ///
     /// Pass a [`ContentState`], or a [`LiveActivityStreamEnd`] to set more.
     ///
+    /// To end it later, use [`schedule_end_stream`](Self::schedule_end_stream).
+    ///
     /// # Errors
     ///
-    /// Fails when the request fails or ActivitySmith refuses it.
+    /// Fails when the request is invalid or has `send_at` or `send_in_seconds`, the request
+    /// fails, or ActivitySmith refuses it.
     pub async fn end_stream_with(
         &self,
         stream_key: &str,
         end: impl Into<LiveActivityStreamEnd>,
     ) -> Result<LiveActivityStreamEndResponse> {
+        let end = end.into();
+        send_now(
+            end.send_at.as_ref(),
+            end.send_in_seconds,
+            ("end_stream_with", "schedule_end_stream"),
+        )?;
         let key = segment("the stream key", stream_key)?;
 
         self.api
             .send(
                 Method::Delete,
                 &format!("/live-activity/stream/{key}"),
-                Some(&end.into()),
+                Some(&end),
+            )
+            .await
+    }
+
+    /// Schedule the end of a stream's Live Activity for later. Set
+    /// [`send_at`](LiveActivityStreamEnd::send_at) or
+    /// [`send_in_seconds`](LiveActivityStreamEnd::send_in_seconds) first.
+    ///
+    /// Nothing is sent yet. Keep the returned
+    /// [`schedule_id`](ScheduledSendAcceptedResponse::schedule_id) to read or cancel it with
+    /// [`ActivitySmith::scheduled`](crate::ActivitySmith::scheduled).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request is invalid or has neither `send_at` nor `send_in_seconds`, the
+    /// request fails, or ActivitySmith refuses it.
+    pub async fn schedule_end_stream(
+        &self,
+        stream_key: &str,
+        end: LiveActivityStreamEnd,
+    ) -> Result<ScheduledSendAcceptedResponse> {
+        send_later(
+            end.send_at.as_ref(),
+            end.send_in_seconds,
+            ("end_stream_with", "schedule_end_stream"),
+        )?;
+        let key = segment("the stream key", stream_key)?;
+
+        self.api
+            .send(
+                Method::Delete,
+                &format!("/live-activity/stream/{key}"),
+                Some(&end),
             )
             .await
     }
@@ -710,6 +797,12 @@ pub struct LiveActivityStream {
     /// Extra information for the details in ActivitySmith.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Metadata>,
+    /// When to send it, in RFC 3339 with a time zone, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_at: Option<String>,
+    /// How many seconds to wait before sending it, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_in_seconds: Option<u32>,
 }
 
 impl LiveActivityStream {
@@ -726,6 +819,8 @@ impl LiveActivityStream {
             relevance_score: None,
             tags: None,
             metadata: None,
+            send_at: None,
+            send_in_seconds: None,
         }
     }
 
@@ -734,6 +829,10 @@ impl LiveActivityStream {
     alert_setter!();
     channel_setter!();
     history_setters!(clearable);
+    schedule_setters!(
+        "Apply the update",
+        "[`LiveActivities::schedule_stream`](crate::LiveActivities::schedule_stream)"
+    );
 }
 
 impl From<ContentState> for LiveActivityStream {
@@ -767,6 +866,12 @@ pub struct LiveActivityStreamEnd {
     /// Extra information for the details in ActivitySmith.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Metadata>,
+    /// When to send it, in RFC 3339 with a time zone, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_at: Option<String>,
+    /// How many seconds to wait before sending it, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_in_seconds: Option<u32>,
 }
 
 impl LiveActivityStreamEnd {
@@ -786,6 +891,10 @@ impl LiveActivityStreamEnd {
     request_setters!();
     alert_setter!();
     history_setters!(clearable);
+    schedule_setters!(
+        "End the Live Activity",
+        "[`LiveActivities::schedule_end_stream`](crate::LiveActivities::schedule_end_stream)"
+    );
 }
 
 impl From<ContentState> for LiveActivityStreamEnd {

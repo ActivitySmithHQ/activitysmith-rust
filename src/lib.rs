@@ -9,6 +9,7 @@ mod live_activities;
 mod macros;
 mod metrics;
 mod notifications;
+mod scheduled;
 mod time;
 pub mod transport;
 mod value;
@@ -35,6 +36,11 @@ pub use notifications::{
     InterruptionLevel, Notifications, PushNotification, PushNotificationAction,
     PushNotificationDismissResponse, PushNotificationReplaceResponse, PushNotificationReplacement,
     PushNotificationResponse,
+};
+pub use scheduled::{
+    Scheduled, ScheduledSend, ScheduledSendAcceptedResponse, ScheduledSendCancelResponse,
+    ScheduledSendDetail, ScheduledSendKind, ScheduledSendList, ScheduledSendListMeta,
+    ScheduledSendListOptions, ScheduledSendStatus,
 };
 pub use value::{MetadataValue, Value};
 

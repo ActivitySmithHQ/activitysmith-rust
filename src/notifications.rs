@@ -2,9 +2,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::client::{Api, NO_BODY, segment};
-use crate::macros::{channel_setter, history_setters, text_setters};
+use crate::macros::{channel_setter, history_setters, schedule_setters, text_setters};
+use crate::scheduled::{send_later, send_now};
 use crate::transport::Method;
-use crate::{ActionType, Error, Metadata, Result, Target, WebhookMethod};
+use crate::{
+    ActionType, Error, Metadata, Result, ScheduledSendAcceptedResponse, Target, WebhookMethod,
+};
 
 /// Sends, replaces, and dismisses Push Notifications. Reach it through
 /// [`ActivitySmith::notifications`](crate::ActivitySmith::notifications).
@@ -18,13 +21,51 @@ impl Notifications {
         Self { api }
     }
 
-    /// Send a Push Notification.
+    /// Send a Push Notification now.
+    ///
+    /// To send it later, set [`send_at`](PushNotification::send_at) or
+    /// [`send_in_seconds`](PushNotification::send_in_seconds) and call
+    /// [`schedule`](Self::schedule) instead.
     ///
     /// # Errors
     ///
-    /// Fails when the request is invalid, the request fails, or ActivitySmith refuses it.
+    /// Fails when the request is invalid or has `send_at` or `send_in_seconds`, the request
+    /// fails, or ActivitySmith refuses it.
     pub async fn send(&self, notification: PushNotification) -> Result<PushNotificationResponse> {
         notification.validate()?;
+        send_now(
+            notification.send_at.as_ref(),
+            notification.send_in_seconds,
+            ("send", "schedule"),
+        )?;
+
+        self.api
+            .send(Method::Post, "/push-notification", Some(&notification))
+            .await
+    }
+
+    /// Schedule a Push Notification for later. Set
+    /// [`send_at`](PushNotification::send_at) or
+    /// [`send_in_seconds`](PushNotification::send_in_seconds) first.
+    ///
+    /// Nothing is sent yet. Keep the returned
+    /// [`schedule_id`](ScheduledSendAcceptedResponse::schedule_id) to read or cancel it with
+    /// [`ActivitySmith::scheduled`](crate::ActivitySmith::scheduled).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request is invalid or has neither `send_at` nor `send_in_seconds`, the
+    /// request fails, or ActivitySmith refuses it.
+    pub async fn schedule(
+        &self,
+        notification: PushNotification,
+    ) -> Result<ScheduledSendAcceptedResponse> {
+        notification.validate()?;
+        send_later(
+            notification.send_at.as_ref(),
+            notification.send_in_seconds,
+            ("send", "schedule"),
+        )?;
 
         self.api
             .send(Method::Post, "/push-notification", Some(&notification))
@@ -192,15 +233,6 @@ macro_rules! content_setters {
             self.badge = Some(badge);
             self
         }
-
-        /// Check the rules that ActivitySmith would otherwise refuse the request for.
-        ///
-        /// # Errors
-        ///
-        /// Returns [`Error::InvalidRequest`] when media and actions are combined.
-        pub fn validate(&self) -> Result<()> {
-            validate(self.media.as_ref(), self.actions.as_ref())
-        }
     };
 }
 
@@ -249,6 +281,12 @@ pub struct PushNotification {
     /// Extra information for the details in ActivitySmith.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Metadata>,
+    /// When to send it, in RFC 3339 with a time zone, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_at: Option<String>,
+    /// How many seconds to wait before sending it, or `None` to send it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_in_seconds: Option<u32>,
 }
 
 impl PushNotification {
@@ -269,12 +307,31 @@ impl PushNotification {
             target: None,
             tags: None,
             metadata: None,
+            send_at: None,
+            send_in_seconds: None,
         }
     }
 
     content_setters!();
     channel_setter!();
     history_setters!();
+    schedule_setters!(
+        "Send the Push Notification",
+        "[`Notifications::schedule`](crate::Notifications::schedule)"
+    );
+
+    /// Check the rules that ActivitySmith would otherwise refuse the request for.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidRequest`] when media and actions are combined, or when both
+    /// `send_at` and `send_in_seconds` are set.
+    pub fn validate(&self) -> Result<()> {
+        validate(self.media.as_ref(), self.actions.as_ref())?;
+        crate::scheduled::is_scheduled(self.send_at.as_ref(), self.send_in_seconds)?;
+
+        Ok(())
+    }
 
     text_setters! {
         /// Play this sound, such as `coin`. Use `none` for silence, or `default` for the sound
@@ -350,6 +407,15 @@ impl PushNotificationReplacement {
 
     content_setters!();
     history_setters!(clearable);
+
+    /// Check the rules that ActivitySmith would otherwise refuse the request for.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidRequest`] when media and actions are combined.
+    pub fn validate(&self) -> Result<()> {
+        validate(self.media.as_ref(), self.actions.as_ref())
+    }
 }
 
 /// The response to a sent Push Notification.
