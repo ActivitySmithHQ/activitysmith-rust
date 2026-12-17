@@ -29,6 +29,10 @@
       "description": "Start, update, stream, and end Live Activities."
     },
     {
+      "name": "Scheduling",
+      "description": "See and cancel Push Notifications and Live Activity stream updates sent later with `send_at` or `send_in_seconds`."
+    },
+    {
       "name": "Metrics",
       "description": "Create metrics and update the values shown in ActivitySmith widgets."
     },
@@ -233,7 +237,7 @@
       "post": {
         "tags": ["PushNotifications"],
         "summary": "Send a push notification",
-        "description": "Sends a push notification to devices matched by API key scope and optional target channels. Supports optional redirection URL, optional media preview or playback when the notification is expanded, and up to 4 interactive actions. `media` cannot be combined with `actions`. Optional `icon` shows a custom image, such as a logo or avatar, next to a smaller app icon. Optional `interruption_level` sets how urgently iOS presents the notification. Optional tags to organize and filter notification history.",
+        "description": "Sends a push notification to devices matched by API key scope and optional target channels. Supports optional redirection URL, optional media preview or playback when the notification is expanded, and up to 4 interactive actions. `media` cannot be combined with `actions`. Optional `icon` shows a custom image, such as a logo or avatar, next to a smaller app icon. Optional `interruption_level` sets how urgently iOS presents the notification. Optional tags to organize and filter notification history.\n\nTo send it later, add `send_at` or `send_in_seconds`. The response is then `202` with a `schedule_id`, and ActivitySmith sends it at that time with the same options, through the same checks. Use `GET /scheduled` to see what is waiting and `DELETE /scheduled/{schedule_id}` to cancel.",
         "operationId": "sendPushNotification",
         "x-codeSamples": [
           {
@@ -428,6 +432,54 @@
               }
             }
           },
+          "202": {
+            "description": "Scheduled. Nothing is sent until `send_at`.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendAcceptedResponse"
+                },
+                "examples": {
+                  "scheduled": {
+                    "value": {
+                      "success": true,
+                      "scheduled": true,
+                      "schedule_id": "sch_4f2a9c1e7b3d5a8e6c0f1b2d",
+                      "kind": "push_notification",
+                      "status": "scheduled",
+                      "status_reason": null,
+                      "send_at": "2027-01-05T09:00:00.000Z",
+                      "stream_key": null,
+                      "request": {
+                        "title": "Standup in 5 minutes",
+                        "redirection": "shortcuts://run-shortcut?name=Standup"
+                      },
+                      "result": null,
+                      "created_at": "2027-01-05T08:55:00.000Z",
+                      "finished_at": null,
+                      "message": "Scheduled for 2027-01-05T09:00:00.000Z. Cancel it with DELETE /scheduled/sch_4f2a9c1e7b3d5a8e6c0f1b2d."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {
             "description": "Bad request (invalid payload or channel targeting input)",
             "headers": {
@@ -449,6 +501,13 @@
                       "error": "Invalid tags",
                       "code": "invalid_tags",
                       "message": "tags must use 1-64 lowercase letters, numbers, dashes, underscores, periods, or colons"
+                    }
+                  },
+                  "send_at_in_past": {
+                    "value": {
+                      "error": "send_at is in the past",
+                      "code": "send_at_in_past",
+                      "message": "send_at is in the past. The server time is 2027-01-05T09:00:00.000Z. To send after a delay, use send_in_seconds."
                     }
                   }
                 }
@@ -550,6 +609,13 @@
                       "code": "no_recipients_found",
                       "message": "No active iOS devices matched the targeted channels.",
                       "effective_channel_slugs": ["marketing"]
+                    }
+                  },
+                  "scheduled_send_limit_reached": {
+                    "value": {
+                      "error": "Too many scheduled sends",
+                      "code": "scheduled_send_limit_reached",
+                      "message": "This account already has 500 scheduled sends waiting. Cancel some or wait until they are sent."
                     }
                   }
                 }
@@ -1260,11 +1326,245 @@
         }
       }
     },
+    "/live-activity/list": {
+      "get": {
+        "tags": [
+          "LiveActivities"
+        ],
+        "summary": "List Live Activities",
+        "description": "Lists the Live Activities sent from the account, newest first, with their latest content. Use `status=in_progress` to see what is running now, for example so several apps can agree on `relevance_score` values before they send. Test sends from the ActivitySmith app are not listed. Channel-scoped API keys cannot list Live Activities.",
+        "operationId": "listLiveActivities",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl \"https://activitysmith.com/api/live-activity/list?status=in_progress\" \\\n  -H \"Authorization: Bearer $YOUR_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only return Live Activities with this status. A Live Activity that iOS ended at `expires_at` shows as `expired`. Omit for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in_progress",
+                "completed",
+                "cancelled",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "description": "Only return Live Activities with these Tags. Separate up to 20 Tag slugs with commas, such as `encoding,production`. Matching is case-insensitive.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "encoding,production"
+          },
+          {
+            "name": "tag_mode",
+            "in": "query",
+            "required": false,
+            "description": "How tags combine: `all` requires every Tag, `any` requires at least one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum Live Activities to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Live Activities to skip. Use `meta.next_offset` from the previous page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live Activities",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities-read\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing Live Activities has an IP limit of 600 requests and an account limit of 120 requests per 60 seconds. It does not count toward the 300 Live Activity updates a minute.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities-read\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveActivityListResponse"
+                },
+                "examples": {
+                  "running": {
+                    "value": {
+                      "live_activities": [
+                        {
+                          "activity_id": "la_8f2c1d9e4b7a",
+                          "stream_key": "video-encode",
+                          "status": "in_progress",
+                          "stream_status": "active",
+                          "relevance_score": 80,
+                          "content_state": {
+                            "type": "progress",
+                            "title": "launch-trailer.mov",
+                            "subtitle": "Encode · 14.5 fps · ETA 12m",
+                            "percentage": 42,
+                            "color": "green"
+                          },
+                          "channels": [],
+                          "tags": [
+                            "encoding"
+                          ],
+                          "metadata": {
+                            "job_id": "job-1042"
+                          },
+                          "expires_at": "2026-12-07T05:05:16.000Z",
+                          "created_at": "2026-12-06T21:05:16.000Z",
+                          "updated_at": "2026-12-06T21:09:40.000Z"
+                        }
+                      ],
+                      "meta": {
+                        "total": 1,
+                        "limit": 50,
+                        "offset": 0,
+                        "has_more": false,
+                        "next_offset": null,
+                        "status": "in_progress"
+                      }
+                    }
+                  },
+                  "none_running": {
+                    "value": {
+                      "live_activities": [],
+                      "meta": {
+                        "total": 0,
+                        "limit": 50,
+                        "offset": 0,
+                        "has_more": false,
+                        "next_offset": null,
+                        "status": "in_progress"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, tag_mode, or tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_status": {
+                    "value": {
+                      "error": "Invalid status",
+                      "code": "invalid_status",
+                      "message": "status must be one of in_progress, completed, cancelled, expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key is limited to Channels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenError"
+                },
+                "examples": {
+                  "api_key_scope_too_narrow": {
+                    "value": {
+                      "error": "API key scope too narrow",
+                      "code": "api_key_scope_too_narrow",
+                      "message": "Listing Live Activities needs an API key with access to all recipients. Use an all-recipients key."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities-read\"; r=0; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing Live Activities has an IP limit of 600 requests and an account limit of 120 requests per 60 seconds. It does not count toward the 300 Live Activity updates a minute.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities-read\"; q=120; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/live-activity/stream/{stream_key}": {
       "put": {
         "tags": ["LiveActivities"],
         "summary": "Start a new Live Activity or update an existing one",
-        "description": "Use a stable stream_key for each ongoing thing you want to show as a Live Activity. Send the latest content_state whenever it changes, and ActivitySmith will keep the Live Activity in sync. For timer streams, send duration_seconds to start or reset the timer, and timer_start_at when the timer started earlier, for example to show time already gone in the progress bar. Omit them on later updates to preserve the existing timer window. Use secondary_action for a second button on alert, progress, segmented_progress, and value Live Activities. Optional tags to organize and filter notification history. On later stream updates, omit tags to keep the current tags, send tags again to replace them, or send an empty array to clear them.",
+        "description": "Use a stable stream_key for each ongoing thing you want to show as a Live Activity. Send the latest content_state whenever it changes, and ActivitySmith will keep the Live Activity in sync. For timer streams, send duration_seconds to start or reset the timer, and timer_start_at when the timer started earlier, for example to show time already gone in the progress bar. Omit them on later updates to preserve the existing timer window. Use secondary_action for a second button on alert, progress, segmented_progress, and value Live Activities. Optional tags to organize and filter notification history. On later stream updates, omit tags to keep the current tags, send tags again to replace them, or send an empty array to clear them. While a stream is paused, updates return `operation: \"paused\"` and show nothing; resuming the stream shows the newest one.\n\nTo apply the update later, add `send_at` or `send_in_seconds`. The response is then `202` with a `schedule_id`. Scheduled updates to the same stream run in send time order. Use `GET /scheduled` to see what is waiting and `DELETE /scheduled/{schedule_id}` to cancel.",
         "operationId": "reconcileLiveActivityStream",
         "x-activitysmith-lifecycle": "recommended_managed",
         "x-codeSamples": [
@@ -1372,30 +1672,29 @@
                     }
                   }
                 },
-                "approval_secondary_actions": {
+                "deploy_secondary_actions": {
                   "value": {
                     "content_state": {
-                      "title": "Approval Needed",
-                      "message": "Should I send the follow-up email to Brightlane?",
-                      "type": "alert",
-                      "color": "cyan"
+                      "title": "Deploying payments-api",
+                      "subtitle": "Running database migrations",
+                      "type": "segmented_progress",
+                      "number_of_steps": 5,
+                      "current_step": 3,
+                      "color": "blue"
                     },
                     "action": {
-                      "title": "Send",
-                      "type": "webhook",
-                      "url": "https://example.com/hooks/approvals/send",
-                      "method": "POST",
-                      "body": {
-                        "approval_id": "appr_123"
-                      }
+                      "title": "View Logs",
+                      "type": "open_url",
+                      "url": "https://ci.example.com/deploys/482"
                     },
                     "secondary_action": {
-                      "title": "Deny",
+                      "title": "Rollback",
                       "type": "webhook",
-                      "url": "https://example.com/hooks/approvals/deny",
+                      "url": "https://deploy.example.com/hooks/rollback",
                       "method": "POST",
                       "body": {
-                        "approval_id": "appr_123"
+                        "service": "payments-api",
+                        "deploy_id": "482"
                       }
                     }
                   }
@@ -1466,6 +1765,7 @@
                       "operation": "paused",
                       "stream_key": "prod-web-1",
                       "activity_id": null,
+                      "message": "The stream is paused. Resume it to show this update.",
                       "timestamp": "2025-08-12T12:10:00.000Z"
                     }
                   },
@@ -1478,6 +1778,57 @@
                       "devices_notified": 2,
                       "tags": ["user:382", "search-reindex"],
                       "timestamp": "2025-08-12T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Scheduled. Nothing is sent until `send_at`.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendAcceptedResponse"
+                },
+                "examples": {
+                  "scheduled": {
+                    "value": {
+                      "success": true,
+                      "scheduled": true,
+                      "schedule_id": "sch_2c4e6a8b0d1f3a5c7e9b1d3f",
+                      "kind": "live_activity_stream_set",
+                      "status": "scheduled",
+                      "status_reason": null,
+                      "send_at": "2027-01-05T09:00:00.000Z",
+                      "stream_key": "standup-timer",
+                      "request": {
+                        "content_state": {
+                          "title": "Standup",
+                          "type": "timer",
+                          "duration_seconds": 900
+                        }
+                      },
+                      "result": null,
+                      "created_at": "2027-01-05T08:55:00.000Z",
+                      "finished_at": null,
+                      "message": "Scheduled for 2027-01-05T09:00:00.000Z. Cancel it with DELETE /scheduled/sch_2c4e6a8b0d1f3a5c7e9b1d3f."
                     }
                   }
                 }
@@ -1511,6 +1862,13 @@
                       "error": "Invalid tags",
                       "code": "invalid_tags",
                       "message": "tags must contain at most 20 unique values"
+                    }
+                  },
+                  "send_at_in_past": {
+                    "value": {
+                      "error": "send_at is in the past",
+                      "code": "send_at_in_past",
+                      "message": "send_at is in the past. The server time is 2027-01-05T09:00:00.000Z. To send after a delay, use send_in_seconds."
                     }
                   }
                 }
@@ -1559,7 +1917,7 @@
             }
           },
           "422": {
-            "description": "No paired devices on the account, or no devices matched the effective channel target",
+            "description": "No paired devices on the account, no devices matched the effective channel target, or paired devices can't start Live Activities until the ActivitySmith app is opened",
             "headers": {
               "RateLimit": {"description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.", "schema": {"type": "string"}, "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"},
               "RateLimit-Policy": {"description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.", "schema": {"type": "string"}, "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"}
@@ -1577,12 +1935,27 @@
                       "app_store_url": "https://apps.apple.com/us/app/activitysmith/id6752254835"
                     }
                   },
+                  "live_activity_token_missing": {
+                    "value": {
+                      "error": "Live Activities unavailable",
+                      "code": "live_activity_token_missing",
+                      "message": "Your iPhone is paired, but it can't start Live Activities right now. Open the ActivitySmith app on your iPhone to refresh it. If that doesn't help, turn on Live Activities in Settings > ActivitySmith.",
+                      "effective_channel_slugs": null
+                    }
+                  },
                   "no_channel_recipients": {
                     "value": {
                       "error": "No recipients found",
                       "code": "no_recipients_found",
                       "message": "No active iOS devices matched the targeted channels.",
                       "effective_channel_slugs": ["ops"]
+                    }
+                  },
+                  "scheduled_send_limit_reached": {
+                    "value": {
+                      "error": "Too many scheduled sends",
+                      "code": "scheduled_send_limit_reached",
+                      "message": "This account already has 500 scheduled sends waiting. Cancel some or wait until they are sent."
                     }
                   }
                 }
@@ -1628,7 +2001,7 @@
       "delete": {
         "tags": ["LiveActivities"],
         "summary": "End a stream",
-        "description": "Use this endpoint when the process you are tracking is finished and you no longer want the Live Activity on your devices. ActivitySmith ends the current Live Activity for this stream and dismisses it from devices. If you need direct lifecycle control, use /live-activity/start, /live-activity/update, and /live-activity/end instead. Use secondary_action for a second button on alert, progress, segmented_progress, and value Live Activities.",
+        "description": "Use this endpoint when the process you are tracking is finished and you no longer want the Live Activity on your devices. ActivitySmith ends the current Live Activity for this stream and dismisses it from devices. If you need direct lifecycle control, use /live-activity/start, /live-activity/update, and /live-activity/end instead. Use secondary_action for a second button on alert, progress, segmented_progress, and value Live Activities.\n\nTo end the stream later, add `send_at` or `send_in_seconds` to the body. The response is then `202` with a `schedule_id`. Use `GET /scheduled` to see what is waiting and `DELETE /scheduled/{schedule_id}` to cancel.",
         "operationId": "endLiveActivityStream",
         "x-codeSamples": [
           {
@@ -1757,6 +2130,51 @@
               }
             }
           },
+          "202": {
+            "description": "Scheduled. Nothing is sent until `send_at`.",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendAcceptedResponse"
+                },
+                "examples": {
+                  "scheduled": {
+                    "value": {
+                      "success": true,
+                      "scheduled": true,
+                      "schedule_id": "sch_9b1d3f5a7c2e4b6d8f0a1c3e",
+                      "kind": "live_activity_stream_end",
+                      "status": "scheduled",
+                      "status_reason": null,
+                      "send_at": "2027-01-05T09:30:00.000Z",
+                      "stream_key": "standup-timer",
+                      "request": {},
+                      "result": null,
+                      "created_at": "2027-01-05T09:00:00.000Z",
+                      "finished_at": null,
+                      "message": "Scheduled for 2027-01-05T09:30:00.000Z. Cancel it with DELETE /scheduled/sch_9b1d3f5a7c2e4b6d8f0a1c3e."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {
             "description": "Bad request (invalid stream_key or action)",
             "headers": {
@@ -1771,6 +2189,13 @@
                     "value": {
                       "error": "Invalid stream_key",
                       "message": "stream_key must contain only letters, numbers, underscores, and hyphens"
+                    }
+                  },
+                  "send_at_in_past": {
+                    "value": {
+                      "error": "send_at is in the past",
+                      "code": "send_at_in_past",
+                      "message": "send_at is in the past. The server time is 2027-01-05T09:00:00.000Z. To send after a delay, use send_in_seconds."
                     }
                   }
                 }
@@ -1797,6 +2222,41 @@
               }
             }
           },
+          "422": {
+            "description": "Too many scheduled sends waiting",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "scheduled_send_limit_reached": {
+                    "value": {
+                      "error": "Too many scheduled sends",
+                      "code": "scheduled_send_limit_reached",
+                      "message": "This account already has 500 scheduled sends waiting. Cancel some or wait until they are sent."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded",
             "headers": {
@@ -1807,6 +2267,402 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/RateLimitError" },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live-activity/stream/{stream_key}/pause": {
+      "post": {
+        "tags": [
+          "LiveActivities"
+        ],
+        "summary": "Pause a stream",
+        "description": "Ends the stream's current Live Activity and keeps the stream key. While the stream is paused, updates to it return `operation: \"paused\"` and show nothing, but ActivitySmith keeps the newest valid one. Resume the stream to show it. Send `content_state` to set the final state of the ended Live Activity; when omitted, ActivitySmith uses the latest state. Pausing a stream that is already paused changes nothing.",
+        "operationId": "pauseLiveActivityStream",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"https://activitysmith.com/api/live-activity/stream/search-reindex/pause\" \\\n  -H \"Authorization: Bearer $YOUR_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "stream_key",
+            "in": "path",
+            "required": true,
+            "description": "Stable identifier for one ongoing thing. Allowed characters: letters, numbers, underscores, and hyphens.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveActivityStreamPauseRequest"
+              },
+              "examples": {
+                "default": {
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stream paused",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveActivityStreamPauseResponse"
+                },
+                "examples": {
+                  "paused": {
+                    "value": {
+                      "success": true,
+                      "operation": "paused",
+                      "stream_key": "search-reindex",
+                      "activity_id": "h8QmSyYFTuwOIF6Wh3YcZlzHLhUcr034",
+                      "paused_at": "2025-08-12T12:10:00.000Z",
+                      "timestamp": "2025-08-12T12:10:00.000Z"
+                    }
+                  },
+                  "already_paused": {
+                    "value": {
+                      "success": true,
+                      "operation": "paused",
+                      "stream_key": "search-reindex",
+                      "activity_id": null,
+                      "paused_at": "2025-08-12T12:12:00.000Z",
+                      "timestamp": "2025-08-12T12:12:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid stream_key)",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_stream_key": {
+                    "value": {
+                      "error": "Invalid stream_key",
+                      "message": "stream_key must contain only letters, numbers, underscores, and hyphens"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Managed stream not found",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Live Activity stream not found",
+                      "message": "No Live Activity stream found in this account for stream_key: prod-web-1. The stream may have already ended or been deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying after a request-rate 429. Live Activity capacity errors are separate and require freeing device capacity; they do not provide a timed retry guarantee.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live-activity/stream/{stream_key}/resume": {
+      "post": {
+        "tags": [
+          "LiveActivities"
+        ],
+        "summary": "Resume a stream",
+        "description": "Resumes a paused stream and starts its Live Activity right away, with the newest update sent while it was paused, or with the state it had when it was paused. The new Live Activity alerts devices like any start. When it cannot start yet, for example when no device is paired, the stream is still resumed, the response includes a `warning`, and the next update starts it. Resuming a stream that is not paused returns its current `activity_id`.",
+        "operationId": "resumeLiveActivityStream",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"https://activitysmith.com/api/live-activity/stream/search-reindex/resume\" \\\n  -H \"Authorization: Bearer $YOUR_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "stream_key",
+            "in": "path",
+            "required": true,
+            "description": "Stable identifier for one ongoing thing. Allowed characters: letters, numbers, underscores, and hyphens.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream resumed",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveActivityStreamResumeResponse"
+                },
+                "examples": {
+                  "resumed": {
+                    "value": {
+                      "success": true,
+                      "operation": "resumed",
+                      "stream_key": "search-reindex",
+                      "status": "active",
+                      "activity_id": "Yq3vN0bTn2l8cPzR5sWmKd7eHf1jUa4x",
+                      "timestamp": "2025-08-12T12:30:00.000Z"
+                    }
+                  },
+                  "not_started_yet": {
+                    "value": {
+                      "success": true,
+                      "operation": "resumed",
+                      "stream_key": "search-reindex",
+                      "status": "active",
+                      "activity_id": null,
+                      "warning": "No device can show this Live Activity. The next update starts the Live Activity.",
+                      "timestamp": "2025-08-12T12:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid stream_key)",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_stream_key": {
+                    "value": {
+                      "error": "Invalid stream_key",
+                      "message": "stream_key must contain only letters, numbers, underscores, and hyphens"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Managed stream not found",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Live Activity stream not found",
+                      "message": "No Live Activity stream found in this account for stream_key: prod-web-1. The stream may have already ended or been deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying after a request-rate 429. Live Activity capacity errors are separate and require freeing device capacity; they do not provide a timed retry guarantee.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "example": 30
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
                 "examples": {
                   "rate_limited": {
                     "value": {
@@ -1964,30 +2820,29 @@
                     }
                   }
                 },
-                "approval_secondary_actions": {
+                "deploy_secondary_actions": {
                   "value": {
                     "content_state": {
-                      "title": "Approval Needed",
-                      "message": "Should I send the follow-up email to Brightlane?",
-                      "type": "alert",
-                      "color": "cyan"
+                      "title": "Deploying payments-api",
+                      "subtitle": "Running database migrations",
+                      "type": "segmented_progress",
+                      "number_of_steps": 5,
+                      "current_step": 3,
+                      "color": "blue"
                     },
                     "action": {
-                      "title": "Send",
-                      "type": "webhook",
-                      "url": "https://example.com/hooks/approvals/send",
-                      "method": "POST",
-                      "body": {
-                        "approval_id": "appr_123"
-                      }
+                      "title": "View Logs",
+                      "type": "open_url",
+                      "url": "https://ci.example.com/deploys/482"
                     },
                     "secondary_action": {
-                      "title": "Deny",
+                      "title": "Rollback",
                       "type": "webhook",
-                      "url": "https://example.com/hooks/approvals/deny",
+                      "url": "https://deploy.example.com/hooks/rollback",
                       "method": "POST",
                       "body": {
-                        "approval_id": "appr_123"
+                        "service": "payments-api",
+                        "deploy_id": "482"
                       }
                     }
                   }
@@ -2110,7 +2965,7 @@
             }
           },
           "422": {
-            "description": "No paired devices on the account, or no devices matched the effective channel target",
+            "description": "No paired devices on the account, no devices matched the effective channel target, or paired devices can't start Live Activities until the ActivitySmith app is opened",
             "headers": {
               "RateLimit": {"description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.", "schema": {"type": "string"}, "example": "\"public-api-ip:live-activities\"; r=599; t=60, \"account:live-activities\"; r=299; t=60"},
               "RateLimit-Policy": {"description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.", "schema": {"type": "string"}, "example": "\"public-api-ip:live-activities\"; q=600; w=60, \"account:live-activities\"; q=300; w=60"}
@@ -2126,6 +2981,14 @@
                       "message": "No active iOS devices are paired yet. Download ActivitySmith from the App Store and pair your device.",
                       "effective_channel_slugs": null,
                       "app_store_url": "https://apps.apple.com/us/app/activitysmith/id6752254835"
+                    }
+                  },
+                  "live_activity_token_missing": {
+                    "value": {
+                      "error": "Live Activities unavailable",
+                      "code": "live_activity_token_missing",
+                      "message": "Your iPhone is paired, but it can't start Live Activities right now. Open the ActivitySmith app on your iPhone to refresh it. If that doesn't help, turn on Live Activities in Settings > ActivitySmith.",
+                      "effective_channel_slugs": null
                     }
                   },
                   "no_channel_recipients": {
@@ -2573,6 +3436,577 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/RateLimitError" },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled": {
+      "get": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "List scheduled sends",
+        "description": "Lists Push Notifications and Live Activity stream updates sent later with `send_at` or `send_in_seconds`, with their send time, status, and result. With `status=scheduled` or `status=sending`, the soonest comes first; otherwise the latest send time comes first. Finished sends are kept for 30 days.\n\n`server_time` is the current time on the server, so you can tell how long is left without trusting your own clock. API keys limited to Channels see only what they scheduled themselves.",
+        "operationId": "listScheduledSends",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl \"https://activitysmith.com/api/scheduled?status=scheduled\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only return scheduled sends with this status. Use `scheduled` to see what is still waiting. Omit for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scheduled",
+                "sending",
+                "sent",
+                "failed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Only return this kind of scheduled send. Omit for all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "push_notification",
+                "live_activity_stream_set",
+                "live_activity_stream_end"
+              ]
+            }
+          },
+          {
+            "name": "stream_key",
+            "in": "query",
+            "required": false,
+            "description": "Only return updates for this Live Activity stream.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum scheduled sends to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Scheduled sends to skip. Use `meta.next_offset` from the previous page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled sends",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendListResponse"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "scheduled": [
+                        {
+                          "schedule_id": "sch_4f2a9c1e7b3d5a8e6c0f1b2d",
+                          "kind": "push_notification",
+                          "status": "scheduled",
+                          "status_reason": null,
+                          "send_at": "2027-01-05T09:00:00.000Z",
+                          "stream_key": null,
+                          "request": {
+                            "title": "Standup in 5 minutes",
+                            "redirection": "shortcuts://run-shortcut?name=Standup"
+                          },
+                          "result": null,
+                          "created_at": "2027-01-05T08:55:00.000Z",
+                          "finished_at": null
+                        },
+                        {
+                          "schedule_id": "sch_9b1d3f5a7c2e4b6d8f0a1c3e",
+                          "kind": "live_activity_stream_end",
+                          "status": "scheduled",
+                          "status_reason": null,
+                          "send_at": "2027-01-05T09:30:00.000Z",
+                          "stream_key": "standup-timer",
+                          "request": {},
+                          "result": null,
+                          "created_at": "2027-01-05T09:00:00.000Z",
+                          "finished_at": null
+                        }
+                      ],
+                      "meta": {
+                        "total": 2,
+                        "limit": 50,
+                        "offset": 0,
+                        "has_more": false,
+                        "next_offset": null
+                      },
+                      "server_time": "2027-01-05T08:56:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestError"
+                },
+                "examples": {
+                  "invalid_status": {
+                    "value": {
+                      "error": "Invalid status",
+                      "code": "invalid_status",
+                      "message": "status must be one of scheduled, sending, sent, failed, cancelled."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled/{schedule_id}": {
+      "get": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Get a scheduled send",
+        "description": "Returns one scheduled send with its status and, once it has run, its result: the `notification_id` or `activity_id` it created, or why it failed.",
+        "operationId": "getScheduledSend",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl \"https://activitysmith.com/api/scheduled/sch_4f2a9c1e7b3d5a8e6c0f1b2d\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "description": "The `schedule_id` returned when it was scheduled.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scheduled send",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendDetailResponse"
+                },
+                "examples": {
+                  "sent": {
+                    "value": {
+                      "schedule_id": "sch_4f2a9c1e7b3d5a8e6c0f1b2d",
+                      "kind": "push_notification",
+                      "status": "sent",
+                      "status_reason": null,
+                      "send_at": "2027-01-05T09:00:00.000Z",
+                      "stream_key": null,
+                      "request": {
+                        "title": "Standup in 5 minutes",
+                        "redirection": "shortcuts://run-shortcut?name=Standup"
+                      },
+                      "result": {
+                        "http_status": 200,
+                        "success": true,
+                        "notification_id": "Xk3pQ8mV2nR7tL9wB4yZ",
+                        "devices_notified": 2,
+                        "users_notified": 1
+                      },
+                      "created_at": "2027-01-05T08:55:00.000Z",
+                      "finished_at": "2027-01-05T09:00:01.000Z",
+                      "server_time": "2027-01-05T09:01:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scheduled send not found",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Scheduled send not found",
+                      "code": "scheduled_send_not_found",
+                      "message": "No scheduled send sch_4f2a9c1e7b3d5a8e6c0f1b2d on this account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "message": "Too many requests, please try again later."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Cancel a scheduled send",
+        "description": "Cancels a scheduled send before it runs. Cancelling one that is already cancelled returns the same response. One that was already sent, failed, or is being sent right now cannot be cancelled and returns `409`. To clear a Push Notification that was already sent, use `POST /push-notification/{notification_id}/dismiss`.",
+        "operationId": "cancelScheduledSend",
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X DELETE \"https://activitysmith.com/api/scheduled/sch_4f2a9c1e7b3d5a8e6c0f1b2d\" \\\n  -H \"Authorization: Bearer $ACTIVITYSMITH_API_KEY\""
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "description": "The `schedule_id` returned when it was scheduled.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledSendCancelResponse"
+                },
+                "examples": {
+                  "cancelled": {
+                    "value": {
+                      "success": true,
+                      "schedule_id": "sch_4f2a9c1e7b3d5a8e6c0f1b2d",
+                      "kind": "push_notification",
+                      "status": "cancelled",
+                      "status_reason": "cancelled_by_request",
+                      "send_at": "2027-01-05T09:00:00.000Z",
+                      "stream_key": null,
+                      "request": {
+                        "title": "Standup in 5 minutes",
+                        "redirection": "shortcuts://run-shortcut?name=Standup"
+                      },
+                      "result": null,
+                      "created_at": "2027-01-05T08:55:00.000Z",
+                      "finished_at": "2027-01-05T08:57:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scheduled send not found",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "error": "Scheduled send not found",
+                      "code": "scheduled_send_not_found",
+                      "message": "No scheduled send sch_4f2a9c1e7b3d5a8e6c0f1b2d on this account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already sent, failed, or being sent",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                },
+                "examples": {
+                  "already_sent": {
+                    "value": {
+                      "error": "Scheduled send already finished",
+                      "code": "scheduled_send_not_pending",
+                      "message": "It is already sent.",
+                      "schedule_id": "sch_4f2a9c1e7b3d5a8e6c0f1b2d",
+                      "kind": "push_notification",
+                      "status": "sent",
+                      "status_reason": null,
+                      "send_at": "2027-01-05T09:00:00.000Z",
+                      "stream_key": null,
+                      "request": {
+                        "title": "Standup in 5 minutes",
+                        "redirection": "shortcuts://run-shortcut?name=Standup"
+                      },
+                      "result": {
+                        "http_status": 200,
+                        "success": true,
+                        "notification_id": "Xk3pQ8mV2nR7tL9wB4yZ",
+                        "devices_notified": 2,
+                        "users_notified": 1
+                      },
+                      "created_at": "2027-01-05T08:55:00.000Z",
+                      "finished_at": "2027-01-05T09:00:01.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": {
+              "RateLimit": {
+                "description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; r=599; t=60, \"account:scheduled\"; r=119; t=60"
+              },
+              "RateLimit-Policy": {
+                "description": "Each named policy includes q (request quota) and w (window in seconds). Listing, reading, and cancelling scheduled sends have an IP limit of 600 requests and share an account limit of 120 requests per 60 seconds. It does not count toward the Push Notification or Live Activity limits.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"public-api-ip:scheduled\"; q=600; w=60, \"account:scheduled\"; q=120; w=60"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                },
                 "examples": {
                   "rate_limited": {
                     "value": {
@@ -4588,7 +6022,7 @@
           "command": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000,
+            "maxLength": 4000,
             "description": "The exact command that waits for approval."
           },
           "arguments": {
@@ -5361,7 +6795,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           }
         },
         "dependentRequired": { "upper_limit": ["value"] },
@@ -5478,7 +6912,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           }
         },
         "dependentRequired": { "upper_limit": ["value"] },
@@ -5585,7 +7019,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           },
           "auto_dismiss_minutes": {
             "type": "integer",
@@ -5688,7 +7122,7 @@
               "type": "string",
               "enum": ["lime", "green", "cyan", "blue", "purple", "magenta", "red", "orange", "yellow", "gray"]
             },
-            "description": "Optional. Colors for completed steps. When used with segmented_progress, the array length should match current_step."
+            "description": "Optional. Colors for completed steps. With segmented_progress, send at least current_step colors and at most number_of_steps. Only the first current_step colors are shown."
           },
           "metrics": {
             "type": "array",
@@ -6138,7 +7572,20 @@
           "badge": { "type": "integer" },
           "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this Push Notification. Omit it to play the Push Notifications sound picked on the device. Passive Push Notifications play no sound. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
           "target": { "$ref": "#/components/schemas/ChannelTarget" },
-          "tags": { "$ref": "#/components/schemas/TagSlugs" }
+          "tags": { "$ref": "#/components/schemas/TagSlugs" },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Send the Push Notification later, at this time: ISO 8601 with a time zone, such as `2027-01-05T09:00:00Z`, up to 30 days ahead. The response is then `202` with a `schedule_id`, and nothing happens until that time. Send `send_at` or `send_in_seconds`, not both.",
+            "example": "2027-01-05T09:00:00Z"
+          },
+          "send_in_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2592000,
+            "description": "Send the Push Notification later, after this many seconds, up to 30 days. Use it when you do not know the current time. The response is then `202` with a `schedule_id`, and nothing happens until that time.",
+            "example": 300
+          }
         },
         "additionalProperties": false
       },
@@ -6292,6 +7739,161 @@
         "required": ["success", "notification_id", "dismissed_at"],
         "additionalProperties": false
       },
+      "LiveActivitySummary": {
+        "type": "object",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "description": "Live Activity ID."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `stream_key` you sent to `PUT /live-activity/stream/{stream_key}`. Null for Live Activities started with `POST /live-activity/start`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in_progress",
+              "completed",
+              "cancelled",
+              "expired"
+            ],
+            "description": "`in_progress` while it runs. `expired` when iOS ended it at `expires_at` without an end request."
+          },
+          "stream_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State of the stream behind this Live Activity, such as `active` or `paused`. Null without a stream."
+          },
+          "relevance_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The stream's current `relevance_score`, from 0 to 100. Null when the stream has none or there is no stream.",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "content_state": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "The latest `content_state` sent, with the same fields as in the stream request. Null if no content was recorded."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Channel slugs the Live Activity was sent to. Empty when it went to the whole account."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tag slugs on the Live Activity."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The `metadata` sent with the Live Activity."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When iOS ends the Live Activity if no end request arrives.",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the latest update was sent."
+          }
+        },
+        "required": [
+          "activity_id",
+          "stream_key",
+          "status",
+          "stream_status",
+          "relevance_score",
+          "content_state",
+          "channels",
+          "tags",
+          "metadata",
+          "expires_at",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "LiveActivityListResponse": {
+        "type": "object",
+        "properties": {
+          "live_activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveActivitySummary"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "Live Activities matching the filters."
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "has_more": {
+                "type": "boolean"
+              },
+              "next_offset": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Offset for the next page, or null on the last page."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The `status` filter, or null for all."
+              }
+            },
+            "required": [
+              "total",
+              "limit",
+              "offset",
+              "has_more",
+              "next_offset",
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "live_activities",
+          "meta"
+        ]
+      },
       "LiveActivityStartRequest": {
         "type": "object",
         "description": "Start a new Live Activity. The response includes activity_id for later update and end calls.",
@@ -6358,7 +7960,20 @@
             "description": "Optional tags to organize and filter notification history. Omit this field on later updates to keep the current tags, send tags again to replace them, or send an empty array to clear them."
           },
           "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for this call. A call that starts a Live Activity plays the Live Activities sound picked on the device unless you set one. Updates are silent unless you set one. iOS plays an update sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
-          "relevance_score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Optional order when several Live Activities run at once, from 0 to 100. iOS shows the Live Activity with the highest score in the Dynamic Island and first on the Lock Screen. It changes only the order, never delivery. Omit it to keep the stream's current score; a stream without one uses the iOS default order. The score carries over when the stream starts a new Live Activity.", "examples": [80] }
+          "relevance_score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Optional order when several Live Activities run at once, from 0 to 100. iOS shows the Live Activity with the highest score in the Dynamic Island and first on the Lock Screen. It changes only the order, never delivery. Omit it to keep the stream's current score; a stream without one uses the iOS default order. The score carries over when the stream starts a new Live Activity.", "examples": [80] },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Apply this update later, at this time: ISO 8601 with a time zone, such as `2027-01-05T09:00:00Z`, up to 30 days ahead. The response is then `202` with a `schedule_id`, and nothing happens until that time. Send `send_at` or `send_in_seconds`, not both.",
+            "example": "2027-01-05T09:00:00Z"
+          },
+          "send_in_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2592000,
+            "description": "Apply this update later, after this many seconds, up to 30 days. Use it when you do not know the current time. The response is then `202` with a `schedule_id`, and nothing happens until that time.",
+            "example": 300
+          }
         },
         "additionalProperties": false
       },
@@ -6369,7 +7984,8 @@
           "success": { "type": "boolean" },
           "operation": {
             "type": "string",
-            "enum": ["started", "updated", "rotated", "noop", "paused"]
+            "enum": ["started", "updated", "rotated", "noop", "paused"],
+            "description": "`paused` means the stream is paused: the update shows nothing, and resuming the stream shows the newest one."
           },
           "stream_key": { "type": "string" },
           "activity_id": { "type": ["string", "null"] },
@@ -6392,6 +8008,9 @@
         "required": ["success", "operation", "stream_key", "timestamp"],
         "additionalProperties": false
       },
+      "LiveActivityStreamPauseRequest": {"type": "object", "description": "Optional payload for pausing a stream.", "properties": {"content_state": {"$ref": "#/components/schemas/StreamContentState", "description": "Final state of the Live Activity that pausing ends. When omitted, ActivitySmith uses the latest state."}}},
+      "LiveActivityStreamPauseResponse": {"type": "object", "properties": {"success": {"type": "boolean"}, "operation": {"type": "string", "enum": ["paused"]}, "stream_key": {"type": "string"}, "activity_id": {"type": ["string", "null"], "description": "The Live Activity that pausing ended. Null when nothing was running."}, "paused_at": {"type": ["string", "null"], "format": "date-time"}, "timestamp": {"type": "string", "format": "date-time"}}, "required": ["success", "operation", "stream_key", "activity_id", "timestamp"]},
+      "LiveActivityStreamResumeResponse": {"type": "object", "properties": {"success": {"type": "boolean"}, "operation": {"type": "string", "enum": ["resumed"]}, "stream_key": {"type": "string"}, "status": {"type": "string", "description": "The stream's status, `active` after a resume."}, "activity_id": {"type": ["string", "null"], "description": "The Live Activity that shows the stream now. Null when it could not start yet; see `warning`."}, "warning": {"type": "string", "description": "Why the Live Activity did not start yet. The next update starts it."}, "timestamp": {"type": "string", "format": "date-time"}}, "required": ["success", "operation", "stream_key", "status", "activity_id", "timestamp"]},
       "LiveActivityStreamDeleteRequest": {
         "type": "object",
         "description": "Optional payload for ending a managed stream. When omitted, ActivitySmith ends the stream using the latest known state when possible.",
@@ -6405,7 +8024,20 @@
             "description": "Optional secondary action button. Supported for alert, progress, segmented_progress, and value Live Activities. Uses the same open_url and webhook shapes as action, including app URL schemes and dismiss_after_action."
           },
           "alert": { "$ref": "#/components/schemas/AlertPayload" },
-          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for the end. Ends are silent unless you set one. iOS plays the sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] }
+          "sound": { "type": "string", "minLength": 1, "maxLength": 50, "description": "Optional sound for the end. Ends are silent unless you set one. iOS plays the sound only while the screen is on. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound.", "examples": ["chime"] },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End the stream later, at this time: ISO 8601 with a time zone, such as `2027-01-05T09:00:00Z`, up to 30 days ahead. The response is then `202` with a `schedule_id`, and nothing happens until that time. Send `send_at` or `send_in_seconds`, not both.",
+            "example": "2027-01-05T09:00:00Z"
+          },
+          "send_in_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2592000,
+            "description": "End the stream later, after this many seconds, up to 30 days. Use it when you do not know the current time. The response is then `202` with a `schedule_id`, and nothing happens until that time.",
+            "example": 300
+          }
         },
         "additionalProperties": false
       },
@@ -6432,6 +8064,424 @@
         },
         "required": ["success", "operation", "stream_key", "timestamp"],
         "additionalProperties": false
+      },
+      "ScheduledSend": {
+        "type": "object",
+        "description": "A Push Notification or Live Activity stream update sent later with `send_at` or `send_in_seconds`.",
+        "properties": {
+          "schedule_id": {
+            "type": "string",
+            "description": "ID of the scheduled send. Use it to read or cancel it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "push_notification",
+              "live_activity_stream_set",
+              "live_activity_stream_end"
+            ],
+            "description": "What it sends: a Push Notification, a Live Activity stream update (`PUT /live-activity/stream/{stream_key}`), or a stream end (`DELETE /live-activity/stream/{stream_key}`)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "sending",
+              "sent",
+              "failed",
+              "cancelled"
+            ],
+            "description": "`scheduled` is waiting, `sending` is running now, `sent` went through, `failed` did not go through, and `cancelled` was stopped before it ran."
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or was cancelled, such as `cancelled_by_request`, `api_key_deleted`, or the `code` the send returned. Null otherwise."
+          },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is sent. Sends go out within a few seconds of this time."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Live Activity stream key, or null for Push Notifications."
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The request body it sends, without `send_at` and `send_in_seconds`."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Null until it runs. Then `http_status` and the main fields of the send response, such as `notification_id`, `activity_id`, `devices_notified`, `code`, and `message`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was sent, failed, or was cancelled."
+          }
+        },
+        "required": [
+          "schedule_id",
+          "kind",
+          "status",
+          "status_reason",
+          "send_at",
+          "stream_key",
+          "request",
+          "result",
+          "created_at",
+          "finished_at"
+        ]
+      },
+      "ScheduledSendAcceptedResponse": {
+        "type": "object",
+        "description": "Returned with `202` when a request names `send_at` or `send_in_seconds`. Nothing is sent yet.",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "scheduled": {
+            "type": "boolean",
+            "description": "Always true. The request was stored and is sent at `send_at`."
+          },
+          "schedule_id": {
+            "type": "string",
+            "description": "ID of the scheduled send. Use it to read or cancel it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "push_notification",
+              "live_activity_stream_set",
+              "live_activity_stream_end"
+            ],
+            "description": "What it sends: a Push Notification, a Live Activity stream update (`PUT /live-activity/stream/{stream_key}`), or a stream end (`DELETE /live-activity/stream/{stream_key}`)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "sending",
+              "sent",
+              "failed",
+              "cancelled"
+            ],
+            "description": "`scheduled` is waiting, `sending` is running now, `sent` went through, `failed` did not go through, and `cancelled` was stopped before it ran."
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or was cancelled, such as `cancelled_by_request`, `api_key_deleted`, or the `code` the send returned. Null otherwise."
+          },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is sent. Sends go out within a few seconds of this time."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Live Activity stream key, or null for Push Notifications."
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The request body it sends, without `send_at` and `send_in_seconds`."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Null until it runs. Then `http_status` and the main fields of the send response, such as `notification_id`, `activity_id`, `devices_notified`, `code`, and `message`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was sent, failed, or was cancelled."
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "scheduled",
+          "schedule_id",
+          "kind",
+          "status",
+          "status_reason",
+          "send_at",
+          "stream_key",
+          "request",
+          "result",
+          "created_at",
+          "finished_at",
+          "message"
+        ]
+      },
+      "ScheduledSendListResponse": {
+        "type": "object",
+        "properties": {
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledSend"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "Scheduled sends matching the filters."
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "has_more": {
+                "type": "boolean"
+              },
+              "next_offset": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Offset for the next page, or null on the last page."
+              }
+            },
+            "required": [
+              "total",
+              "limit",
+              "offset",
+              "has_more",
+              "next_offset"
+            ]
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The current time on the server."
+          }
+        },
+        "required": [
+          "scheduled",
+          "meta",
+          "server_time"
+        ]
+      },
+      "ScheduledSendDetailResponse": {
+        "type": "object",
+        "properties": {
+          "schedule_id": {
+            "type": "string",
+            "description": "ID of the scheduled send. Use it to read or cancel it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "push_notification",
+              "live_activity_stream_set",
+              "live_activity_stream_end"
+            ],
+            "description": "What it sends: a Push Notification, a Live Activity stream update (`PUT /live-activity/stream/{stream_key}`), or a stream end (`DELETE /live-activity/stream/{stream_key}`)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "sending",
+              "sent",
+              "failed",
+              "cancelled"
+            ],
+            "description": "`scheduled` is waiting, `sending` is running now, `sent` went through, `failed` did not go through, and `cancelled` was stopped before it ran."
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or was cancelled, such as `cancelled_by_request`, `api_key_deleted`, or the `code` the send returned. Null otherwise."
+          },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is sent. Sends go out within a few seconds of this time."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Live Activity stream key, or null for Push Notifications."
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The request body it sends, without `send_at` and `send_in_seconds`."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Null until it runs. Then `http_status` and the main fields of the send response, such as `notification_id`, `activity_id`, `devices_notified`, `code`, and `message`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was sent, failed, or was cancelled."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The current time on the server."
+          }
+        },
+        "required": [
+          "schedule_id",
+          "kind",
+          "status",
+          "status_reason",
+          "send_at",
+          "stream_key",
+          "request",
+          "result",
+          "created_at",
+          "finished_at",
+          "server_time"
+        ]
+      },
+      "ScheduledSendCancelResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "schedule_id": {
+            "type": "string",
+            "description": "ID of the scheduled send. Use it to read or cancel it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "push_notification",
+              "live_activity_stream_set",
+              "live_activity_stream_end"
+            ],
+            "description": "What it sends: a Push Notification, a Live Activity stream update (`PUT /live-activity/stream/{stream_key}`), or a stream end (`DELETE /live-activity/stream/{stream_key}`)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "sending",
+              "sent",
+              "failed",
+              "cancelled"
+            ],
+            "description": "`scheduled` is waiting, `sending` is running now, `sent` went through, `failed` did not go through, and `cancelled` was stopped before it ran."
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or was cancelled, such as `cancelled_by_request`, `api_key_deleted`, or the `code` the send returned. Null otherwise."
+          },
+          "send_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is sent. Sends go out within a few seconds of this time."
+          },
+          "stream_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Live Activity stream key, or null for Push Notifications."
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The request body it sends, without `send_at` and `send_in_seconds`."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Null until it runs. Then `http_status` and the main fields of the send response, such as `notification_id`, `activity_id`, `devices_notified`, `code`, and `message`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was sent, failed, or was cancelled."
+          }
+        },
+        "required": [
+          "success",
+          "schedule_id",
+          "kind",
+          "status",
+          "status_reason",
+          "send_at",
+          "stream_key",
+          "request",
+          "result",
+          "created_at",
+          "finished_at"
+        ]
       },
       "MetricValueUpdateRequest": {
         "type": "object",
@@ -6547,7 +8597,7 @@
           "error": { "type": "string" },
           "code": {
             "type": "string",
-            "description": "Machine-readable reason. no_paired_devices: the account has no active paired iOS devices; pair an iPhone with the ActivitySmith app. no_recipients_found: devices are paired, but none matched the targeted channels. Treat unknown values as a generic no-delivery error."
+            "description": "Machine-readable reason. no_paired_devices: the account has no active paired iOS devices; pair an iPhone with the ActivitySmith app. no_recipients_found: devices are paired, but none matched the targeted channels. live_activity_token_missing: Live Activity requests only; a device is paired, but it can't start Live Activities until the ActivitySmith app is opened on it. scheduled_send_limit_reached: the request names `send_at` or `send_in_seconds`, but the account already has 500 scheduled sends waiting; cancel some or wait. Treat unknown values as a generic no-delivery error."
           },
           "message": { "type": "string" },
           "app_store_url": {
