@@ -12,20 +12,26 @@ use serde_json::{Map, Value as Json, json};
 
 /// Documented operations that get no SDK method, as in the other ActivitySmith SDKs. Keep this in
 /// sync with `SKIPPED_OPERATIONS` in sdk-tooling. A listed operation may be missing from the spec.
-const SKIPPED: [&str; 5] = [
+const SKIPPED: [&str; 8] = [
     "cancelApproval",
     "getAccount",
     "getApproval",
+    "listLiveActivities",
+    "pauseLiveActivityStream",
     "requestApproval",
+    "resumeLiveActivityStream",
     "uploadApprovalScreenshot",
 ];
 
 /// Every operation that the SDK has a method for. `tests/client.rs` calls each of them.
-const COVERED: [&str; 12] = [
+const COVERED: [&str; 15] = [
+    "cancelScheduledSend",
     "dismissPushNotification",
     "endLiveActivity",
     "endLiveActivityStream",
+    "getScheduledSend",
     "listAccountDevices",
+    "listScheduledSends",
     "reconcileLiveActivityStream",
     "replacePushNotification",
     "sendPushNotification",
@@ -212,6 +218,55 @@ fn enums_match() {
         json(&[&UnitSpacing::None, &UnitSpacing::Space]),
         expected(&definition["unit_spacing"]),
     );
+
+    use ScheduledSendKind as Kind;
+    use ScheduledSendStatus as Status;
+    let statuses = [
+        Status::Scheduled,
+        Status::Sending,
+        Status::Sent,
+        Status::Failed,
+        Status::Cancelled,
+    ];
+    let kinds = [
+        Kind::PushNotification,
+        Kind::LiveActivityStreamSet,
+        Kind::LiveActivityStreamEnd,
+    ];
+    let parameters = spec["paths"]["/scheduled"]["get"]["parameters"]
+        .as_array()
+        .unwrap();
+    let parameter = |name: &str| {
+        &parameters
+            .iter()
+            .find(|parameter| parameter["name"] == name)
+            .unwrap()["schema"]
+    };
+    for schema in [
+        &schemas["ScheduledSend"]["properties"]["status"],
+        parameter("status"),
+    ] {
+        assert_eq!(
+            json(&statuses.each_ref().map(|value| value as &dyn erased::Json)),
+            expected(schema),
+        );
+    }
+    for schema in [
+        &schemas["ScheduledSend"]["properties"]["kind"],
+        parameter("kind"),
+    ] {
+        assert_eq!(
+            json(&kinds.each_ref().map(|value| value as &dyn erased::Json)),
+            expected(schema),
+        );
+    }
+    // The query string uses `as_str`, so it must match the JSON names.
+    for status in statuses {
+        assert_eq!(status.as_str(), erased::Json::name(&status));
+    }
+    for kind in kinds {
+        assert_eq!(kind.as_str(), erased::Json::name(&kind));
+    }
 }
 
 mod erased {
@@ -258,10 +313,14 @@ fn push_notifications_match() {
         .metadata("amount", 29)
         .metadata("ratio", 0.5)
         .metadata("trial", false)
-        .metadata("plan", "Pro");
-    // The API refuses media with actions, so set both only to compare the fields.
+        .metadata("plan", "Pro")
+        .send_at(UNIX_EPOCH + Duration::from_secs(1_798_966_800));
+    // The API refuses media with actions, and `send_at` with `send_in_seconds`, so set both only
+    // to compare the fields.
     notification.actions = Some(vec![open.clone(), webhook.clone()]);
+    notification.send_in_seconds = Some(300);
     let request = assert_request("PushNotificationRequest", &notification, &[]);
+    assert_eq!(request["send_at"], "2027-01-03T09:00:00.000Z");
     assert_eq!(request["target"], json!({ "channels": ["sales"] }));
     assert_eq!(
         request["metadata"],
@@ -271,6 +330,10 @@ fn push_notifications_match() {
         notification.validate(),
         Err(Error::InvalidRequest(_))
     ));
+    let timing = PushNotification::new("Standup")
+        .send_at(UNIX_EPOCH)
+        .send_in_seconds(300);
+    assert!(matches!(timing.validate(), Err(Error::InvalidRequest(_))));
 
     let mut replacement = PushNotificationReplacement::new("Recovered")
         .message("Back to normal")
@@ -375,7 +438,8 @@ fn live_activity_requests_match() {
     let alert = Alert::new("Started", "Reindexing");
     assert_request("AlertPayload", &alert, &[]);
 
-    // `channels` is a shorter form of `target.channels`, which the SDK always sends.
+    // `channels` is a shorter form of `target.channels`, which the SDK always sends. The API
+    // refuses `send_at` with `send_in_seconds`, so set both only to compare the fields.
     assert_request(
         "LiveActivityStreamRequest",
         &LiveActivityStream::new(state())
@@ -386,7 +450,9 @@ fn live_activity_requests_match() {
             .sound("glitch")
             .relevance_score(80)
             .tags(["search"])
-            .metadata("records", 1200),
+            .metadata("records", 1200)
+            .send_at(UNIX_EPOCH)
+            .send_in_seconds(300),
         &["channels"],
     );
     assert_request(
@@ -398,7 +464,9 @@ fn live_activity_requests_match() {
             .alert(alert.clone())
             .sound("chime")
             .tags(["search"])
-            .metadata("records", 1200),
+            .metadata("records", 1200)
+            .send_at(UNIX_EPOCH)
+            .send_in_seconds(300),
         &[],
     );
     assert_request(
@@ -484,4 +552,9 @@ fn responses_match() {
     assert_response::<Metric>("Metric");
     assert_response::<MetricValueUpdateResponse>("MetricValueUpdateResponse");
     assert_response::<DeviceList>("AccountDeviceListResponse");
+    assert_response::<ScheduledSendAcceptedResponse>("ScheduledSendAcceptedResponse");
+    assert_response::<ScheduledSend>("ScheduledSend");
+    assert_response::<ScheduledSendDetail>("ScheduledSendDetailResponse");
+    assert_response::<ScheduledSendCancelResponse>("ScheduledSendCancelResponse");
+    assert_response::<ScheduledSendList>("ScheduledSendListResponse");
 }

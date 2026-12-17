@@ -9,7 +9,7 @@ use crate::badge::BadgeCountRequest;
 use crate::transport::{Method, Request, Transport};
 use crate::{
     ApiError, BadgeCountResponse, Devices, Error, LiveActivities, Metrics, Notifications, Result,
-    Target,
+    Scheduled, Target,
 };
 
 const BASE_URL: &str = "https://activitysmith.com/api";
@@ -29,6 +29,8 @@ pub struct ActivitySmith {
     pub metrics: Metrics,
     /// Lists paired iPhones and iPads.
     pub devices: Devices,
+    /// Lists, reads, and cancels scheduled Push Notifications and Live Activity updates.
+    pub scheduled: Scheduled,
     api: Api,
 }
 
@@ -156,6 +158,7 @@ impl Builder {
             live_activities: LiveActivities::new(api.clone()),
             metrics: Metrics::new(api.clone()),
             devices: Devices::new(api.clone()),
+            scheduled: Scheduled::new(api.clone()),
             api,
         })
     }
@@ -255,7 +258,13 @@ pub(crate) fn segment(name: &str, value: &str) -> Result<String> {
         return Err(Error::InvalidRequest(format!("{name} is not valid")));
     }
 
-    Ok(value
+    Ok(encode(value))
+}
+
+/// Percent-encodes every byte except the unreserved characters, for a path segment or a query
+/// value.
+pub(crate) fn encode(value: &str) -> String {
+    value
         .bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -263,7 +272,7 @@ pub(crate) fn segment(name: &str, value: &str) -> Result<String> {
             }
             _ => format!("%{byte:02X}"),
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]
