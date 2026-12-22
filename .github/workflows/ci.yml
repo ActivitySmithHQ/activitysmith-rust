@@ -11,6 +11,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          # run-tests.sh compares a pull request with its base branch.
+          fetch-depth: 2
 
       - name: Install Rust
         run: |
@@ -24,7 +27,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
-        run: cargo test --workspace --locked
+        run: .github/scripts/run-tests.sh
 
       - name: Compile README examples
         run: python3 tests/check_readme.py
