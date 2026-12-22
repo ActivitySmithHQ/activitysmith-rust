@@ -154,7 +154,7 @@ activitysmith.notifications.send(notification).await?;
 
 ### Interruption Levels
 
-![Time Sensitive Push Notification](https://cdn.activitysmith.com/features/time-sensitive-push-notifications.png)
+![Time Sensitive Push Notification](https://cdn.activitysmith.com/features/time-sensitive-push-notifications-v2.png)
 
 Use `interruption_level` to choose how urgently iOS presents a Push Notification. Omit it for normal delivery. Explicit `InterruptionLevel::Active` has the same behavior as the default.
 
