@@ -350,6 +350,28 @@ fn push_notifications_match() {
     assert_request("PushNotificationAction", &webhook, &[]);
 }
 
+#[test]
+fn targets_match() {
+    // A target names Channels or team members, not both, so each leaves the other out.
+    assert_request("ChannelTarget", &Target::channels(["sales"]), &["users"]);
+    assert_request(
+        "ChannelTarget",
+        &Target::users(["alex@example.com"]),
+        &["channels"],
+    );
+
+    let notification = PushNotification::new("Northwind is yours")
+        .message("Wants a demo for 25 people.")
+        .users(["alex@example.com", "maria@example.com"])
+        .send_in_seconds(300);
+    let request = serde_json::to_value(&notification).unwrap();
+    assert_valid(&spec(), "PushNotificationRequest", &request);
+    assert_eq!(
+        request["target"],
+        json!({ "users": ["alex@example.com", "maria@example.com"] })
+    );
+}
+
 /// Every field of a content state, whatever its type.
 fn full_state() -> ContentState {
     let time = UNIX_EPOCH + Duration::from_secs(1_795_050_000);

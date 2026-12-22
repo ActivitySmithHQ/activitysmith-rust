@@ -324,13 +324,36 @@ impl PushNotification {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::InvalidRequest`] when media and actions are combined, or when both
-    /// `send_at` and `send_in_seconds` are set.
+    /// Returns [`Error::InvalidRequest`] when media and actions are combined, when both
+    /// `send_at` and `send_in_seconds` are set, or when the target names both Channels and team
+    /// members.
     pub fn validate(&self) -> Result<()> {
         validate(self.media.as_ref(), self.actions.as_ref())?;
         crate::scheduled::is_scheduled(self.send_at.as_ref(), self.send_in_seconds)?;
+        if self
+            .target
+            .as_ref()
+            .is_some_and(Target::names_channels_and_users)
+        {
+            return Err(Error::InvalidRequest(
+                "send either channels or users, not both".to_owned(),
+            ));
+        }
 
         Ok(())
+    }
+
+    /// Send only to these team members, by the email of their ActivitySmith account. Only their
+    /// devices get the Push Notification.
+    ///
+    /// It replaces Channels set with [`channels`](Self::channels), and `channels` replaces it, so
+    /// the last call wins. ActivitySmith refuses an email that belongs to no team member, and an
+    /// empty list. With an API key scoped to Channels, a team member gets it only on devices in
+    /// those Channels.
+    #[must_use]
+    pub fn users<T: Into<String>>(mut self, users: impl IntoIterator<Item = T>) -> Self {
+        self.target = Some(Target::users(users));
+        self
     }
 
     text_setters! {

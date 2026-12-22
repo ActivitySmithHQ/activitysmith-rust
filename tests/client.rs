@@ -94,6 +94,69 @@ async fn sends_a_push_notification() {
 }
 
 #[tokio::test]
+async fn sends_a_push_notification_to_team_members() {
+    let (server, activitysmith) = server(ok(
+        json!({ "success": true, "notification_id": "ntf_1", "devices_notified": 1,
+            "users_notified": 1, "effective_channel_slugs": null, "timestamp": TIME }),
+    ))
+    .await;
+    let sent = activitysmith
+        .notifications
+        .send(
+            PushNotification::new("Northwind is yours")
+                .message("Wants a demo for 25 people.")
+                .users(["alex@example.com"]),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(sent.users_notified, Some(1));
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "POST",
+            "/push-notification",
+            json!({ "title": "Northwind is yours", "message": "Wants a demo for 25 people.",
+                "target": { "users": ["alex@example.com"] } })
+        )
+    );
+}
+
+#[test]
+fn the_last_target_wins() {
+    let target = |notification: PushNotification| {
+        serde_json::to_value(notification).unwrap()["target"].clone()
+    };
+    let notification = || PushNotification::new("Deployed");
+
+    assert_eq!(
+        target(
+            notification()
+                .channels(["sales"])
+                .users(["alex@example.com"])
+        ),
+        json!({ "users": ["alex@example.com"] })
+    );
+    assert_eq!(
+        target(
+            notification()
+                .users(["alex@example.com"])
+                .channels(["sales"])
+        ),
+        json!({ "channels": ["sales"] })
+    );
+    // Empty lists still go out, so ActivitySmith refuses them instead of sending to everyone.
+    assert_eq!(
+        target(notification().channels(Vec::<String>::new())),
+        json!({ "channels": [] })
+    );
+    assert_eq!(
+        target(notification().users(Vec::<String>::new())),
+        json!({ "users": [] })
+    );
+}
+
+#[tokio::test]
 async fn replaces_and_dismisses_a_push_notification() {
     let body = json!({ "success": true, "notification_id": "ntf_1", "timestamp": TIME });
     let (server, activitysmith) = self::server(ok(body)).await;
@@ -400,6 +463,26 @@ async fn schedules_a_push_notification() {
         only_request(&server).await.2["send_at"],
         "2027-01-05T10:00:00+01:00"
     );
+
+    let (server, activitysmith) = self::server(accepted("push_notification", None)).await;
+    activitysmith
+        .notifications
+        .schedule(
+            PushNotification::new("Standup")
+                .users(["alex@example.com", "maria@example.com"])
+                .send_in_seconds(3600),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        only_request(&server).await,
+        expect(
+            "POST",
+            "/push-notification",
+            json!({ "title": "Standup", "send_in_seconds": 3600,
+                "target": { "users": ["alex@example.com", "maria@example.com"] } })
+        )
+    );
 }
 
 #[tokio::test]
@@ -640,7 +723,10 @@ async fn invalid_requests_are_not_sent() {
     let (server, activitysmith) = self::server(ok(json!({}))).await;
     let notifications = &activitysmith.notifications;
     let action = PushNotificationAction::open_url("Open", "https://example.com");
+    let mut both = PushNotification::new("Both").users(["alex@example.com"]);
+    both.target.as_mut().unwrap().channels = vec!["sales".to_owned()];
     let errors = [
+        notifications.send(both).await.unwrap_err(),
         notifications
             .send(
                 PushNotification::new("Both")
