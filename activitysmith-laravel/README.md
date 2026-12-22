@@ -160,6 +160,26 @@ Queue workers can run jobs out of order. When updates follow each other quickly,
 
 When several Live Activities run at once, `relevance_score` chooses which one shows first in the Dynamic Island and on the Lock Screen. Send a number from 0 to 100. Higher numbers show first. The score changes only the order.
 
+## Scheduling
+
+Send a Push Notification or a Live Activity update later, up to 30 days ahead. ActivitySmith keeps the request and sends it at that time, so no queue worker has to wait for it. See [Scheduling](https://activitysmith.com/docs/scheduling) for how scheduled sends work.
+
+Laravel notifications send right away. To schedule, inject the client and call `schedule`:
+
+```rust
+use activitysmith_laravel::{ActivitySmith, PushNotification};
+use laravel::container::Inject;
+
+pub async fn remind(activitysmith: Inject<ActivitySmith>) -> laravel::Result<()> {
+    let reminder = PushNotification::new("Check the canary deploy").send_in_seconds(3600);
+    activitysmith.notifications.schedule(reminder).await?;
+
+    Ok(())
+}
+```
+
+To send at an exact time, use `send_at`. To schedule a Live Activity update, or to list or cancel scheduled sends, see [Scheduling in the Rust SDK](https://activitysmith.com/docs/sdks/rust#scheduling).
+
 ## Lock Screen Widgets
 
 ![Lock screen widgets](https://cdn.activitysmith.com/features/lock-screen-widgets.png)

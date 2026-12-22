@@ -867,6 +867,16 @@ activitysmith
     .await?;
 ```
 
+To send a Push Notification only to named [team members](https://activitysmith.com/docs/team#send-to-one-team-member), use `users` with the email each one signs in with. It works for Push Notifications only. Do not combine it with `channels`.
+
+```rust
+let notification = PushNotification::new("Northwind is yours")
+    .message("Wants a demo for 25 people.")
+    .users(["maria@example.com"]);
+
+activitysmith.notifications.send(notification).await?;
+```
+
 ## Paired Devices
 
 List the iPhones and iPads paired to your account, for example to check that a device is paired before you send. Active devices come first:
