@@ -51,12 +51,17 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 /// Metadata for a Push Notification or Live Activity, by key.
 pub type Metadata = BTreeMap<String, MetadataValue>;
 
-/// Who receives a request: the members and devices of these Channels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Who receives a request: the members and devices of these Channels, or, for a Push
+/// Notification, these team members.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[non_exhaustive]
 pub struct Target {
-    /// Channel slugs.
+    /// Channel slugs. Empty when the target names team members.
+    #[serde(default)]
     pub channels: Vec<String>,
+    /// Emails of team members, or `None` when the target names Channels.
+    #[serde(default)]
+    pub users: Option<Vec<String>>,
 }
 
 impl Target {
@@ -64,7 +69,39 @@ impl Target {
     pub fn channels<T: Into<String>>(channels: impl IntoIterator<Item = T>) -> Self {
         Self {
             channels: channels.into_iter().map(Into::into).collect(),
+            users: None,
         }
+    }
+
+    /// The devices of these team members, by the email of their ActivitySmith account. Only
+    /// Push Notifications accept it; ActivitySmith refuses it on every other request.
+    pub fn users<T: Into<String>>(users: impl IntoIterator<Item = T>) -> Self {
+        Self {
+            channels: Vec::new(),
+            users: Some(users.into_iter().map(Into::into).collect()),
+        }
+    }
+
+    /// Whether the target names both Channels and team members, which ActivitySmith refuses.
+    pub(crate) fn names_channels_and_users(&self) -> bool {
+        !self.channels.is_empty() && self.users.is_some()
+    }
+}
+
+impl Serialize for Target {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+
+        let mut map = serializer.serialize_map(None)?;
+        // An empty list of Channels still goes out, so ActivitySmith refuses it instead of
+        // sending to everyone. A team member target leaves it out.
+        if self.users.is_none() || !self.channels.is_empty() {
+            map.serialize_entry("channels", &self.channels)?;
+        }
+        if let Some(users) = &self.users {
+            map.serialize_entry("users", users)?;
+        }
+        map.end()
     }
 }
 

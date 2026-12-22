@@ -237,7 +237,7 @@
       "post": {
         "tags": ["PushNotifications"],
         "summary": "Send a push notification",
-        "description": "Sends a push notification to devices matched by API key scope and optional target channels. Supports optional redirection URL, optional media preview or playback when the notification is expanded, and up to 4 interactive actions. `media` cannot be combined with `actions`. Optional `icon` shows a custom image, such as a logo or avatar, next to a smaller app icon. Optional `interruption_level` sets how urgently iOS presents the notification. Optional tags to organize and filter notification history.\n\nTo send it later, add `send_at` or `send_in_seconds`. The response is then `202` with a `schedule_id`. At the send time, ActivitySmith sends it with the same options and the same checks as a direct send. `GET /scheduled` lists what is waiting, and `DELETE /scheduled/{schedule_id}` cancels one.",
+        "description": "Sends a push notification to devices matched by API key scope and optional target channels or team members. Supports optional redirection URL, optional media preview or playback when the notification is expanded, and up to 4 interactive actions. `media` cannot be combined with `actions`. Optional `icon` shows a custom image, such as a logo or avatar, next to a smaller app icon. Optional `interruption_level` sets how urgently iOS presents the notification. Optional tags to organize and filter notification history.\n\nTo send it later, add `send_at` or `send_in_seconds`. The response is then `202` with a `schedule_id`. At the send time, ActivitySmith sends it with the same options and the same checks as a direct send. `GET /scheduled` lists what is waiting, and `DELETE /scheduled/{schedule_id}` cancels one.",
         "operationId": "sendPushNotification",
         "x-codeSamples": [
           {
@@ -289,6 +289,15 @@
                     "message": "Customer upgraded to Pro plan",
                     "target": {
                       "channels": ["devs", "ops"]
+                    }
+                  }
+                },
+                "team_member_targeted": {
+                  "value": {
+                    "title": "Northwind is yours",
+                    "message": "Wants a demo for 25 people.",
+                    "target": {
+                      "users": ["maria@example.com"]
                     }
                   }
                 },
@@ -481,7 +490,7 @@
             }
           },
           "400": {
-            "description": "Bad request (invalid payload or channel targeting input)",
+            "description": "Bad request (invalid payload, or invalid channel or user targeting input)",
             "headers": {
               "RateLimit": {"description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.", "schema": {"type": "string"}, "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"},
               "RateLimit-Policy": {"description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.", "schema": {"type": "string"}, "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"}
@@ -585,7 +594,7 @@
             }
           },
           "422": {
-            "description": "No paired devices on the account, or no devices matched the effective channel target",
+            "description": "No paired devices on the account, or no devices matched the effective channel or user target",
             "headers": {
               "RateLimit": {"description": "Current request quotas using IETF draft-8 structured fields. Each named policy includes r (remaining requests) and t (seconds until reset). Multiple policies may apply.", "schema": {"type": "string"}, "example": "\"public-api-ip:notifications\"; r=599; t=60, \"account:notifications\"; r=59; t=60"},
               "RateLimit-Policy": {"description": "Each named policy includes q (request quota) and w (window in seconds). Each feature has an independent IP limit of 600 requests per 60 seconds. Independent account limits per 60 seconds are: Push Notifications 60, badges 60, Live Activities 300, and metric updates 300.", "schema": {"type": "string"}, "example": "\"public-api-ip:notifications\"; q=600; w=60, \"account:notifications\"; q=60; w=60"}
@@ -7239,15 +7248,23 @@
       },
       "ChannelTarget": {
         "type": "object",
+        "description": "Who gets the delivery. Send channels, or on a Push Notification send, users. Omit target to reach every device the API key allows.",
         "properties": {
           "channels": {
             "type": "array",
             "items": { "type": "string" },
             "minItems": 1,
             "description": "Channel slugs. When omitted, API key scope determines recipients."
+          },
+          "users": {
+            "type": "array",
+            "items": { "type": "string", "format": "email" },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Emails of team members on the account. Only their devices get the Push Notification. Supported only by POST /push-notification; every other request returns 400. Cannot be combined with channels. An email that belongs to no team member returns 400 with invalid_users. A channel-scoped API key reaches a named team member only on devices in its assigned channels."
           }
         },
-        "required": ["channels"],
+        "minProperties": 1,
         "additionalProperties": false
       },
       "PushNotificationActionType": {
