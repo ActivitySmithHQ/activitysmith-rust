@@ -4413,7 +4413,7 @@
           "Approvals"
         ],
         "summary": "Request an approval",
-        "description": "Asks for a decision before your script or agent continues. Sends a Time Sensitive Push Notification that opens a review screen in the ActivitySmith app, where the user approves, rejects, or replies. With `options`, the user chooses one or replies.\n\nThe response returns at once with status `pending`. Call `GET /approvals/{approval_id}?wait=45` until the status is no longer `pending`. Continue only when the status is `approved`. An approval times out after 30 minutes.\n\nEvery call sends a new request. If a call fails without a response, the request may still have been sent.",
+        "description": "Asks for a decision before your script or agent continues. Sends a Time Sensitive Push Notification that opens a review screen in the ActivitySmith app, where the user approves, rejects, or replies. With `options`, the user chooses one or replies.\n\nThe response returns at once with status `pending`. Call `GET /approvals/{approval_id}?wait=45` until the status is no longer `pending`. Continue only when the status is `approved`. An approval times out after 30 minutes, or after the time you set in `expires_in_minutes`, up to 24 hours.\n\nEvery call sends a new request. If a call fails without a response, the request may still have been sent.",
         "operationId": "requestApproval",
         "x-codeSamples": [
           {
@@ -6012,6 +6012,13 @@
             "minLength": 1,
             "maxLength": 50,
             "description": "Optional sound for the approval Push Notification, for example a different sound for each agent. Omit it to play the Approvals sound picked on the device. Sounds bundled with the ActivitySmith app: `arrive`, `bell`, `bells`, `bitflip`, `bloom`, `callout`, `chime`, `coin`, `corrupt`, `crest`, `cue`, `ding`, `drop`, `ember`, `emblem`, `flourish`, `glimmer`, `glint`, `glitch`, `lantern`, `nightfall`, `nudge`, `pixel`, `pop`, `signal`, `streak`, `tally`, `wand`, `whoosh`, `zip`. Use `default` for the sound picked on the device, or `none` for no sound."
+          },
+          "expires_in_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 30,
+            "description": "Minutes until the request times out, up to 1440 (24 hours). Set a longer time when the user may be away and a late answer is still useful."
           }
         },
         "required": [
@@ -6310,7 +6317,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`pending`: no decision yet. `approved`: continue. `rejected`: do not continue. `replied`: the user wrote `reply` instead; follow it, and do not run the action unless the reply says to. `chosen`: the user picked `selected_option`. `timed_out`: no decision within 30 minutes. `cancelled`: the request was withdrawn. Treat any other value as not approved."
+            "description": "`pending`: no decision yet. `approved`: continue. `rejected`: do not continue. `replied`: the user wrote `reply` instead; follow it, and do not run the action unless the reply says to. `chosen`: the user picked `selected_option`. `timed_out`: no decision before `expires_at`. `cancelled`: the request was withdrawn. Treat any other value as not approved."
           },
           "reply": {
             "type": [
@@ -6350,7 +6357,7 @@
           "expires_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When the approval times out, 30 minutes after it was requested."
+            "description": "When the approval times out: 30 minutes after it was requested, or the time set in `expires_in_minutes`."
           },
           "decided_at": {
             "type": [
